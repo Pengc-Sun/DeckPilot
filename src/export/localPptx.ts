@@ -33,9 +33,9 @@ function addTextBlock(slide: PptxGenJS.Slide, spec: TextSpec, asBullets: boolean
 }
 
 /**
- * Local PPTX generator. Used for Mock mode and as an explicitly labelled
- * fallback; it never claims to be a market-tool export. Every text element is
- * a native PowerPoint text box, so the result stays editable.
+ * Local PPTX generator, shared by the browser fallback (Mock mode) and the
+ * `deckpilot-export` Executa so preview and export cannot drift. Every text
+ * element is a native PowerPoint text box, so the result stays editable.
  */
 export async function buildPptx(presentation: Presentation): Promise<Uint8Array> {
   const pptx = new PptxGenJS();

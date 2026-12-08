@@ -3,12 +3,12 @@ import type { CreateRequest, OutlineItem, Presentation, Slide } from '../schemas
 export type ServiceMode = 'mock' | 'real';
 
 /**
- * `market-tool` — the file came from a bound Anna market Executa.
- * `local`      — generated in the browser by the bundled fallback generator.
- * The UI must show which one produced the file; a local file is never
- * presented as a market-tool result.
+ * `executa` — the file came from the bound export Executa running on the Agent.
+ * `local`   — generated in the browser by the bundled fallback generator.
+ * The UI must show which one produced the file; a local file is never presented
+ * as an Executa result, and neither is presented as a market-tool result.
  */
-export type ExportSource = 'market-tool' | 'local';
+export type ExportSource = 'executa' | 'local';
 
 export interface ExportResult {
   fileName: string;

@@ -9,14 +9,20 @@ import {
   type Slide,
 } from '../schemas/presentation';
 import type { AnnaClient, LlmReply } from '../runtime/anna';
-import { buildToolArgs, parseToolResult, requireMarketTool, type MarketExportTool } from '../export/marketTool';
+import {
+  buildToolArgs,
+  parseToolResult,
+  requireExportTool,
+  type ExportTool,
+} from '../export/executaTool';
+import { deliverBytes } from '../export/deliver';
 import { sanitizeFileName } from '../export/localPptx';
 import { AppError, toAppError } from './errors';
 import { outlinePrompt, singleSlidePrompt, slidesPrompt } from './prompts';
 import type { ExportResult, PresentationService } from './types';
 
 export interface AnnaServiceConfig {
-  exportTool: MarketExportTool | null;
+  exportTool: ExportTool | null;
   /** Called after every model call so the caller can log quota consumption. */
   onModelCall?: (purpose: string, reply: LlmReply) => void;
 }
@@ -91,12 +97,12 @@ export function createAnnaService(client: AnnaClient, config: AnnaServiceConfig)
     },
 
     async exportPptx(presentation: Presentation): Promise<ExportResult> {
-      const tool = requireMarketTool(config.exportTool);
+      const tool = requireExportTool(config.exportTool);
       let raw: unknown;
       try {
         raw = await client.toolsInvoke({
           tool_id: tool.toolId,
-          ...(tool.method ? { method: tool.method } : {}),
+          method: tool.method,
           args: buildToolArgs(presentation),
           timeoutMs: 90_000,
         });
@@ -104,11 +110,14 @@ export function createAnnaService(client: AnnaClient, config: AnnaServiceConfig)
         throw toAppError(err, 'EXPORT_FAILED', '导出工具调用失败');
       }
       const parsed = parseToolResult(raw);
+      const fileName = parsed.fileName || sanitizeFileName(presentation.title);
+      const url = await deliverBytes(client, parsed.bytes, fileName);
       return {
-        fileName: parsed.fileName ?? sanitizeFileName(presentation.title),
-        url: parsed.url,
-        source: 'market-tool',
+        fileName,
+        url,
+        source: 'executa',
         toolId: tool.toolId,
+        bytes: parsed.bytes.byteLength,
       };
     },
   };

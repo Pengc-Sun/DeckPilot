@@ -5,3 +5,5 @@ dist/
 *.log
 .env
 .env.*
+# Written by `anna-app apps push` with server-minted tool_ids.
+bundle/anna-tool-ids.js

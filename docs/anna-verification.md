@@ -10,8 +10,8 @@
 |---|---|---|
 | CLI 版本 | `anna-app --version` | `0.1.73`（`@anna-ai/cli`，安装在 `~/.local/lib/node_modules/@anna-ai/cli`） |
 | 环境自检 | `anna-app doctor` | `all required checks passed`；`uv 0.13.8`；`nexus not found (uvx mode will be used)`；dev key `~/.anna-app/dev.key` 首次运行自动创建 |
-| 登录状态 | `anna-app whoami` | `no accounts — run anna-app login --host <nexus-url>`（**尚未登录**） |
-| 凭据文件 | `ls ~/.config/anna/` | 不存在（登录后才会写入 PAT） |
+| 登录状态 | `anna-app whoami` | `https://staging.anna.partners (current)`；PAT 存在，scopes `aps:dev`，约 90 天有效；CLI 未显示 user_id |
+| 凭据文件 | `ls ~/.config/anna/` | `credentials.json`（`version` / `current` / `accounts`，仅本机，不入库） |
 
 `anna-app` 顶层命令：`init`、`validate`、`dev`、`fixture`、`doctor`、`login`、`logout`、`whoami`、`account`、`executa`、`apps`、`token`、`publish`。
 
@@ -133,23 +133,50 @@ DRAFT ──submit-review──▶ PENDING_REVIEW ──admin approve──▶ A
 
 | 需求 | 平台机制 | 状态 |
 |---|---|---|
-| 大纲 / 正文 / 单页 AI | `anna.llm.complete` | 文档已核对，待实测 |
-| PPTX 导出 | `anna.tools.invoke` 调用市场 Executa | **待验证**：真实 tool_id、schema、计费、文件交付方式未知 |
-| 文件下载 | 工具返回的 URL / `upload.*` / `files.*`（APS） | 待验证 |
+| 大纲 / 正文 / 单页 AI | `anna.llm.complete` | 文档已核对，**待真实调用** |
+| PPTX 导出 | `anna.tools.invoke` 调用自建 `deckpilot-export` Executa | **市场 Tool 无可绑定项**（逐项证据见 docs/tool-registry.md）；自建 Executa 已本地端到端验证，**云端 Agent 安装/调用待实测** |
+| 文件下载 | 工具返回 base64 → `upload.inline` 换取 URL | SDK 文档已核对，**待实测** |
 | 草稿持久化 | `anna.storage.set/get`（自身 app scope，无需声明；窗口 runtime_state 256 KB） | 文档已核对，待实测 |
 | 窗口标题/尺寸 | `anna.window.set_title` / `resize` | 文档已核对 |
 
-## 6. 未验证 / 阻塞项（需要账号授权后实测）
+## 6. 未验证 / 阻塞项
 
-1. App 342 的真实 `name`、`slug`、当前状态、已有版本。
-2. 市场两个 Presenton 候选 Tool 的完整 `tool_id`、版本、输入输出 schema、作者、可见性、收费规则、是否接收「已编辑内容」而非仅主题。
-3. App 342 的 Executas 页面「快速选择为空」的原因与手动添加方式；绑定 required Executa 并应用到 Manifest 的实际流程。
-4. 控制台是否强制「至少一个 required Executa」才能发布（与文档「schema ≥ 2 可为空」的说法核对）。
-5. 导出文件的引用形式与下载路径、PPTX 文字可编辑性。
-6. 额度余额、单次 LLM / Tool 调用成本。
-7. 审核时效与其他用户访问验证。
+已解决（本次实测）：
 
-## 7. 官方依据
+1. App 342 真实身份：`anna-app apps list` → `[DRAFT] deckpilot-ai-penn (id=342)`，名称 `DeckPilot AI`。本地 `app.json.slug` 必须使用 `deckpilot-ai-penn`，否则 CLI 会按新 slug 建第二个 App。
+2. 市场候选 Tool 的完整事实与不可绑定原因：见 [tool-registry.md](tool-registry.md)。**没有任何市场 PPTX 导出工具可绑定**，这是需求阻塞，不能宣称已复用市场工具。
+3. App 342「快速选择为空」的原因：账号名下 Executa 列表为 `[]`（`GET /api/v1/executas/my/tools`），市场目录里的 PPT 工具全部 `private` 或属于别的 App。
+4. 控制台强制「至少一个 required Executa」：Executas 页明确提示「发布前至少需要一个必需 Executa。」；UI 页提示「发布前至少需要一个视图」。本地 `manifest.json` 已据此配置。
+5. 本地导出链路：自建 Executa 的协议、PPTX 内容、归档启动器均已实测（见第 7 节）。
+
+仍待授权后实测：
+
+1. 自建 Executa 在云端 Agent（linux-x86_64）上的**实际安装与运行**；同 Agent 上 `ppt-engine` 曾安装失败，风险未消除。
+2. `anna.tools.invoke` 真实调用 → `upload.inline` 拿到可下载 URL 的完整链路。
+3. 导出 PPTX 在 PowerPoint 中的可编辑性人工验收（本地已断言原生文本、无栅格图）。
+4. 额度余额、单次 LLM/Tool 成本；真实模式两项 AI 调用。
+5. `apps submit-review` 服务端是否强制 required Executa；审核时效与其他用户访问。
+
+## 7. 自建导出 Executa 与 App 配置（本地实测证据）
+
+2026-12-08，本机 macOS arm64，Node v24.19.0。
+
+| 检查 | 命令 | 结果 |
+|---|---|---|
+| 协议 describe | `anna-app executa dev --dir executas/deckpilot-export --describe --json` | 返回 `deckpilot-export` v0.1.0，1 个工具 `build_pptx`，`host_capabilities: []` |
+| 协议 health | `anna-app executa dev --dir … --health --json` | `{"status":"ready"}` |
+| 真实导出 | `anna-app executa dev --dir … --invoke build_pptx --args '…' --json` | `success: true`，3 页，60163 字节，base64 解码为 `PK` |
+| 单元/协议测试 | `npm test` | 7 个文件、62 个测试全部通过（含 10 个 Executa 协议测试） |
+| 类型检查 | `npm run typecheck` | 通过 |
+| 构建 | `npm run build` | `bundle/index.html` + `assets/`（Vite，base `./`） |
+| 清单校验 | `anna-app validate --strict` | ✓ passed（一次修正：注释里的 `tool-id` 被 linter 判为 `tool-ids` 拼写错误） |
+| 归档（darwin-arm64） | `npm run build:executa -- --platform …` | 39 199 740 字节，sha256 `fa6fcf81…b7750`，入口 `bin/deckpilot-export` |
+| 归档（linux-x86_64） | 同上 | 44 454 437 字节，sha256 `78265e90…6f6f6`（**未在本机运行**） |
+| 归档启动器 | `npm run verify:executa -- …tar.gz`（含 `--no-executa-home`） | 两种模式均：initialize 2.0 → describe → health → invoke 成功，3 页，`PK` 通过 |
+
+Node 二进制来源：`https://nodejs.org/dist/v24.19.0/`，`SHASUMS256.txt` 校验一致（darwin `8294b7aa…381d`，linux `14b342e7…9647`）。归档结构见 `executas/deckpilot-export/README.md`。
+
+## 8. 官方依据
 
 - Quickstart：https://github.com/Anna-Partners/anna-developer-docs/blob/main/docs/apps/app-quickstart.md
 - Manifest：https://github.com/Anna-Partners/anna-developer-docs/blob/main/docs/apps/app-manifest.md

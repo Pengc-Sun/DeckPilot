@@ -71,9 +71,9 @@ export function EditorPage({
         <p className="export-result">
           已生成 <a href={exportResult.url} download={exportResult.fileName}>{exportResult.fileName}</a>
           <span className="export-source">
-            {exportResult.source === 'market-tool'
-              ? `（市场工具导出：${exportResult.toolId}）`
-              : '（本地生成，未调用市场工具）'}
+            {exportResult.source === 'executa'
+              ? `（导出 Executa：${exportResult.toolId}）`
+              : '（浏览器本地生成，未调用平台工具）'}
           </span>
         </p>
       ) : null}

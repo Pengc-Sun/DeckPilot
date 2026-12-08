@@ -1,0 +1,24 @@
+{
+  "slug": "deckpilot-export",
+  "name": "deckpilot-export",
+  "version": "0.1.0",
+  "executa_type": "tool",
+  "description": "DeckPilot PPTX 导出：把最终编辑后的 Presentation JSON 渲染为 16:9、文字可编辑的 PPTX。",
+  "tool_id": "tool-dev-deckpilot-export",
+  "type": "node",
+  "command": ["node", "dist/plugin.cjs"],
+  "distribution": {
+    "type": "binary",
+    "executable_name": "deckpilot-export",
+    "binary_artifacts": {
+      "darwin-arm64": {
+        "path": "dist/deckpilot-export-{version}-darwin-arm64.tar.gz",
+        "entrypoint": "bin/deckpilot-export"
+      },
+      "linux-x86_64": {
+        "path": "dist/deckpilot-export-{version}-linux-x86_64.tar.gz",
+        "entrypoint": "bin/deckpilot-export"
+      }
+    }
+  }
+}

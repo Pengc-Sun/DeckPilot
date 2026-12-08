@@ -1,0 +1,21 @@
+{
+  "schema": 4,
+  "required_executas": [{ "tool_id": "bundled:deckpilot-export" }],
+  "tags": ["ppt", "presentation", "productivity"],
+  "ui": {
+    "bundle": {
+      "format": "static-spa",
+      "entry": "index.html",
+      "external_origins": []
+    },
+    "views": [
+      {
+        "name": "main",
+        "title": "DeckPilot AI",
+        "default": true,
+        "default_size": { "w": 1200, "h": 800 },
+        "min_size": { "w": 900, "h": 600 }
+      }
+    ]
+  }
+}
