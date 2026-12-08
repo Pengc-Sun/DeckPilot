@@ -8,10 +8,10 @@
 
 | 项 | 值 |
 |---|---|
-| 真实 LLM 调用次数 | 1（失败：平台默认模型已下架，未观察到计费） |
-| 真实 Tool 调用次数 | 3（自建 Executa，无 host_capabilities，不调用模型） |
-| 真实文件上传次数 | 2（1 次参数错误、1 次成功） |
-| 已消耗额度 | 0（LLM 失败返回 `_meta.quotaConsumed = null`；工具与上传不调用模型） |
+| 真实 LLM 调用次数 | 3（1 次失败：默认模型已下架；2 次成功：大纲 + 正文） |
+| 已消耗额度 | **0.2966 CU**（大纲 0.1103 + 正文 0.1862；来自 `_meta.quotaConsumed`） |
+| 真实 Tool 调用次数 | 5（自建 Executa `build_pptx`，无 host_capabilities，不调用模型，未观察到计费） |
+| 真实文件上传次数 | 成功 2 次；失败若干次（参数/白名单探测，不计费） |
 | 剩余额度 | **未查询**（下次真实调用前后各查一次） |
 
 ## 记录
@@ -27,6 +27,10 @@
 | 2026-12-08 16:05 | 真实上传（失败） | `upload.inline` purpose=`export` | 1 | — | — | 0 | 失败：`APP_INVALID_REQUEST`；发现真实参数契约为 `{filename,mime_type,content_b64}` |
 | 2026-12-08 16:06 | 真实导出 + 上传 | `tools.invoke` + `upload.inline` purpose=`user_artifact` | 2 | — | — | 0 | 成功：签名 URL，下载 69990 字节，sha256 一致 |
 | 2026-12-08 16:07 | 修复后复测 | `npm test` 64/64、`apps push` rev 3 | — | — | — | 0 | 成功 |
+| 2026-12-08 16:08 | 切换账号主模型 | 账号 LLM 设置 → `Qwen3.8 Flash`（`qwen3.8-flash`，×0.95） | — | — | — | 0 | 成功（`PUT /user-settings/settings` 200） |
+| 2026-12-08 16:17 | 真实大纲生成 | `llm.complete`（`qwen3.8-flash`, maxTokens 2048） | 1 | 未查询 | 未查询 | **0.1103 CU** | 成功：4 条大纲，JSON 可解析，225/200 tokens |
+| 2026-12-08 16:18 | 真实正文 + 导出 + 上传 | `llm.complete`（4096）+ `tools.invoke` + `upload.inline` | 1 + 1 + 1 | 未查询 | 未查询 | **0.1862 CU**（工具/上传 0） | 成功：4 页 74897 字节，签名 URL 可下载 |
+| 2026-12-08 16:20 | 修复版切版与安装 | `apps cut 0.1.1` + 控制台安装 | — | — | — | 0 | version_id 949，已安装 v0.1.1 |
 | 2026-12-08 | 市场 Tool 核查（只读） | 无 | 0 | 未查询 | 未查询 | 0 | 只读接口 `GET /api/v1/executas/hub*`、`GET /api/v1/apps/260`，未调用任何收费工具 |
 | 2026-12-08 | 自建导出 Executa 本地验证 | 本地 `node`（无平台调用） | 0 | — | — | 0 | `anna-app executa dev` 走本地 stdio，不经平台计费 |
 

@@ -1,11 +1,11 @@
 # 测试报告（真实执行记录）
 
 执行日期：2026-12-08。环境：macOS 25.5.0 arm64，Node v24.19.0；Anna staging；App 342 `deckpilot-ai-penn`（名称 `DeckPilot AI`）。
-App 版本：`0.1.0`（version_id 948，DRAFT）；导出 Executa：`tool-penn-deckpilot-export-xaamjkef`（executa_id 431，v0.1.0 / executa_version 610，visibility `app_bundled`）。
+App 版本：`0.1.0`（version_id 948）上执行了首轮真实测试；修复 `upload.inline` 后切版 `0.1.1`（version_id 949）并安装。两次切版均保留。状态 DRAFT。
 云端 Agent：`agent_7f1f026bca8c4b1cb3279bb6418f36aa`，linux-x86_64，online。
 真实 AI 调用授权：Phase 0 已授权 ≤50 额度。
 
-结果汇总：**18 项通过，2 项失败/受限**（见 T09、T11）。失败记录保留，不删除。
+结果汇总：**18 项通过，1 项受限，2 项未执行**（T11 受限；T18/T20 未执行）。失败记录保留，不删除。
 
 | ID | 测试 | 方式 | 结果 | 证据 |
 |---|---|---|---|---|
@@ -17,7 +17,8 @@ App 版本：`0.1.0`（version_id 948，DRAFT）；导出 Executa：`tool-penn-d
 | T06 | 归档启动器（安装后形态） | `npm run verify:executa`（含 `--no-executa-home`） | ✅ 两种启动方式均成功导出 | darwin-arm64 归档 39 199 740 字节 |
 | T07 | 云端 Agent 安装 | `GET /api/v1/anna-apps/runtime/windows?include_gate=1` | ✅ gate `ready: true`，`tools[tool-penn-…] = available`，agent online | 见下方 JSON |
 | T08 | 真实导出（云端 Executa） | 窗口 RPC `tools.invoke build_pptx` | ✅ 4 页，69990 字节，base64 93320 字符 | 文件落盘 sha256 `0fefca22c31880fa9d3193f5fbda997939698dd7909e59c2892fc74ff644cabe` |
-| T09 | 真实 LLM（大纲） | 窗口 RPC `llm.complete` | ❌ 平台默认模型不可用 | `APP_PROVIDER_ERROR / -32003`：`xiaomi/mimo-v2.5 is no longer available on OpenRouter`；`_meta.quotaConsumed = null` |
+| T09 | 真实 LLM（大纲） | 窗口 RPC `llm.complete` | ✅ 通过（修复账号主模型后） | `qwen3.8-flash`，4 条大纲、JSON 可解析；`quotaConsumed=0.1103` CU；usage 225/200 |
+| T21 | 真实 AI 全链路（正文→PPTX→上传） | `llm.complete` → `tools.invoke` → `upload.inline` | ✅ 通过 | 4 页，布局 cover/bullets/two-column/summary；74,897 字节；sha256 `8c02ed4c…35fe`；`<p:pic>`=0；正文 quota 0.1862 CU |
 | T10 | 真实文件上传 | 窗口 RPC `upload.inline` | ✅ 返回签名 R2 URL；下载后 69990 字节、sha256 一致 | 首轮失败见 T12 |
 | T11 | 真实 UI 点击全流程 | 开发者控制台 → 安装 v0.1.0 → 窗口打开 | ⚠️ 受限：bundle 已加载（gate 打开），但宿主窗口是跨域 iframe，当前浏览器工具无法读取/点击 iframe 内部；未完成 UI 点击回归 | 窗口 URL `…/deckpilot-ai-penn/0.1.0/index.html?wid=…`，iframe accessibility 为空 |
 | T12 | 上传参数错误复现与修复 | 真实 RPC 反例 | ✅ 复现并修复 | ① `bytes_b64/mime/purpose:'export'` → `APP_INVALID_REQUEST: filename / mime_type / content_b64 required`；② `purpose:'artifact'|'file'|…` → `UPLOAD_PURPOSE_REJECTED`；正确值 `user_artifact`（白名单 `image_input` / `image_reference` / `user_artifact`，见 docs/tools/executa-host-upload.md:188） |
@@ -27,7 +28,7 @@ App 版本：`0.1.0`（version_id 948，DRAFT）；导出 Executa：`tool-penn-d
 | T16 | 异常：模型失败保留草稿 | 真实 LLM 失败 + `deck` 状态机 | ✅ 失败不改变已有内容，可手动重试 | `fail` action 测试；真实模式不静默回退 Mock |
 | T17 | 重复点击 / 加载态 | Vitest | ✅ 导出中再次点击不触发第二次调用 | `deck` 测试 |
 | T18 | 发布后访问 | — | ⛔ 未执行（未提交审核、未发布） | App 342 仍为 draft |
-| T19 | 额度消耗 | 真实调用记录 | ✅ 0（LLM 调用失败，`quotaConsumed=null`；3 次工具调用不计费） | 余额未查询 |
+| T19 | 额度消耗 | 真实调用记录 | ✅ 0.2966 CU（大纲 0.1103 + 正文 0.1862）；工具与上传 0 | 合计占已授权 50 的 0.6% |
 | T20 | 其他用户可用性 | — | ⛔ 未执行 | 需发布后验证 |
 
 ## 云端 gate 证据（T07）
@@ -52,13 +53,19 @@ App 版本：`0.1.0`（version_id 948，DRAFT）；导出 Executa：`tool-penn-d
 
 ## 失败项分析
 
-### T09 真实 LLM 不可用（平台侧）
+### T09 真实 LLM：先失败、后修复（保留记录）
 
-- 请求：`llm.complete`，`maxTokens: 900`，中文大纲 JSON prompt。
-- 返回：`APP_PROVIDER_ERROR`（`jsonrpc_code: -32003`），消息 `upstream LLM call failed: OpenAIModelNotFoundError: Error code: 404 - xiaomi/mimo-v2.5 is no longer available on OpenRouter`。
-- 判断：账号默认模型已下架，属于平台/账号配置问题，不是应用逻辑错误。应用侧已把该错误映射为 `AI_UNAVAILABLE` 并展示底层原因。
-- 影响：真实 AI 生成未验证；Mock 与解析/校验逻辑已通过单测。
-- 解除条件：用户在账号设置中切换可用默认模型后重试一次（预计消耗远低于已授权的 50 额度）。
+- 首次请求（账号主模型「未设置」，系统默认 `xiaomi/mimo-v2.5`）：`APP_PROVIDER_ERROR`（`-32003`），`xiaomi/mimo-v2.5 is no longer available on OpenRouter`，`quotaConsumed=null`。
+- 原因：该默认模型的供应商已下线，属于平台/账号配置问题，不是应用逻辑错误；应用已把该错误映射为 `AI_UNAVAILABLE` 并展示底层原因。
+- 修复：在账号 `LLM` 设置中把主模型改为 `Qwen3.8 Flash`（`qwen3.8-flash`，×0.95，128K）。
+- 复测：大纲与正文两次真实调用均成功（T09 / T21），JSON 可解析、页数与布局符合契约。
+
+### T21 真实 AI → PPTX 证据
+
+- 大纲（`maxTokens 2048`）：4 条，id `s1–s4`，`stopReason=endTurn`，quota `0.1103`。
+- 正文（`maxTokens 4096`）：4 页，布局 `cover / bullets / two-column / summary`，quota `0.1862`。
+- 导出：插件 `build_pptx` 成功，74,897 字节；上传后签名 URL 下载，sha256 `8c02ed4cc83ebe4d6b41d95d88f7373698535e08a44e41545d8adbe9b85e35fe`。
+- 文本抽查（原生 `<a:t>`）：封面「AI 会议纪要助手：重塑团队沟通效率」+ 副标题；正文页含 AI 生成的 4–5 条要点；`<p:pic>` 计数 0。
 
 ### T11 UI 点击全流程受限（工具限制）
 
@@ -69,4 +76,6 @@ App 版本：`0.1.0`（version_id 948，DRAFT）；导出 Executa：`tool-penn-d
 ## 复测记录
 
 - 2026-12-08 16:07：修复 `upload.inline` 参数后，`npm test` 64/64、`tsc` 通过、`vite build` 通过、`apps push` rev 3 成功（draft）。
-- 修复后尚未重新 cut 版本；v0.1.0（vid 948）内的 bundle 仍是修复前的上传参数。
+- 2026-12-08 16:08：账号主模型由「未设置」改为 `Qwen3.8 Flash`，`PUT /api/v1/user-settings/settings` 返回 200。
+- 2026-12-08 16:17–16:18：真实大纲 + 正文 + 导出 + 上传全链路通过（T09/T21），额度合计 0.2966 CU。
+- 2026-12-08 16:20：`apps push` rev 4 + `apps cut 0.1.1`（version_id 949）+ 控制台安装 v0.1.1；提示「Tools already on your agent」。

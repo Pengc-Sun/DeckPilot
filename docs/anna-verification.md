@@ -133,7 +133,7 @@ DRAFT ──submit-review──▶ PENDING_REVIEW ──admin approve──▶ A
 
 | 需求 | 平台机制 | 状态 |
 |---|---|---|
-| 大纲 / 正文 / 单页 AI | `anna.llm.complete` | **真实调用失败（平台侧）**：账号默认模型 `xiaomi/mimo-v2.5` 已在 OpenRouter 下架，返回 `APP_PROVIDER_ERROR / -32003`；待切换可用默认模型后重测 |
+| 大纲 / 正文 / 单页 AI | `anna.llm.complete` | **已验证**：账号主模型切换为 `qwen3.8-flash` 后，大纲与正文各 1 次真实调用成功，JSON 可解析，额度合计 0.2966 CU（此前默认模型 `xiaomi/mimo-v2.5` 已下架） |
 | PPTX 导出 | `anna.tools.invoke` 调用自建 `deckpilot-export` Executa | **已验证**：云端 Agent gate `ready:true`、工具 `available`，真实导出 4 页 69990 字节 |
 | 文件下载 | 工具返回 base64 → `anna.upload.inline` → 签名 URL | **已验证**：`purpose` 必须为 `user_artifact`；成功拿到签名 URL 并下载校验 sha256 |
 | 草稿持久化 | `anna.storage.set/get`（自身 app scope，无需声明；窗口 runtime_state 256 KB） | 文档已核对，待实测 |
@@ -151,11 +151,10 @@ DRAFT ──submit-review──▶ PENDING_REVIEW ──admin approve──▶ A
 
 仍待授权后实测：
 
-1. 真实 LLM 生成：账号默认模型已下架，需先在账号设置中切换可用模型，再重测一次（≤50 额度已授权）。
-2. 真实 UI 点击全流程：宿主窗口是跨域 iframe，当前浏览器工具无法读取/点击内部节点；已用同一宿主 RPC 覆盖 `tools.invoke` / `upload.inline`，React 交互层仍需人工点一次。
-3. 导出 PPTX 在 PowerPoint 中的可编辑性人工验收（本地与真实文件均已断言原生文本、无栅格图）。
-4. 额度余额、单次 LLM/Tool 成本。
-5. `apps submit-review` 服务端是否强制 required Executa；审核时效与其他用户访问。
+1. 真实 UI 点击全流程：宿主窗口是跨域 iframe，当前浏览器工具无法读取/点击内部节点；已用同一宿主 RPC 覆盖 `llm.complete` / `tools.invoke` / `upload.inline`，React 交互层仍需人工点一次。
+2. 导出 PPTX 在 PowerPoint 中的可编辑性人工验收（本地与真实文件均已断言原生文本、无栅格图）。
+3. 额度余额与单次调用成本（已记录 `quotaConsumed`：合计 0.2966 CU）。
+4. `apps submit-review` 服务端是否强制 required Executa；审核时效与其他用户访问。
 
 ## 7. 自建导出 Executa 与 App 配置（本地实测证据）
 
@@ -188,7 +187,9 @@ Node 二进制来源：`https://nodejs.org/dist/v24.19.0/`，`SHASUMS256.txt` �
 | 部署门控 | `GET /api/v1/anna-apps/runtime/windows?include_gate=1` | `gate.ready=true`、`agent_state=online`、`tools["tool-penn-deckpilot-export-xaamjkef"]="available"` → 云端 linux-x86_64 **安装成功** |
 | 真实导出 | 窗口 RPC `tools.invoke build_pptx` | `success:true`，4 页，69990 字节；下载后 sha256 `0fefca22…cabe`，4 个 slide + 4 个 notesSlide，`<p:pic>`=0 |
 | 真实上传 | 窗口 RPC `upload.inline` | 正确契约 `{filename, mime_type, content_b64, purpose:'user_artifact'}`；返回签名 R2 URL，下载字节一致 |
-| 真实 LLM | 窗口 RPC `llm.complete` | **失败**：`APP_PROVIDER_ERROR / -32003`，账号默认模型 `xiaomi/mimo-v2.5` 已从 OpenRouter 下架；`quotaConsumed=null` |
+| 真实 LLM | 窗口 RPC `llm.complete` | 首次失败：默认模型 `xiaomi/mimo-v2.5` 已下架（`APP_PROVIDER_ERROR / -32003`）；把账号主模型改为 `Qwen3.8 Flash` 后**成功**：大纲 4 条（quota 0.1103）、正文 4 页（quota 0.1862），JSON 可解析 |
+| 真实 AI 全链路 | `llm.complete` × 2 → `tools.invoke` → `upload.inline` | **成功**：AI 生成 4 页 → 导出 74,897 字节 → 上传签名 URL → 下载 sha256 `8c02ed4c…35fe`，原生文本、无图片 |
+| 修复版切版 | `apps cut 0.1.1` + 控制台安装 | version_id 949，已安装 v0.1.1（提示 Tools already on your agent） |
 
 ### 由真实调用发现并修复的问题
 

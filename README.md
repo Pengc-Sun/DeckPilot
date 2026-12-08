@@ -101,16 +101,16 @@ anna-app apps release 0.1.0   # 审核通过后
 | linux-x86_64 归档 | 已构建并上传；**已在云端 Agent 实装**（gate `ready:true`，工具 `available`） |
 | 真实导出（云端 Executa） | 通过：4 页、69,990 字节，刷新后 sha256 一致，原生文本框、无栅格图 |
 | 真实文件上传 | 通过：`upload.inline` 返回签名 URL 并可下载 |
-| 真实 LLM | **失败（平台侧）**：账号默认模型 `xiaomi/mimo-v2.5` 已下架；应用映射为 `AI_UNAVAILABLE` |
-| 额度消耗 | 0（LLM 调用失败未计费；工具不调用模型） |
+| 真实 LLM | 通过（账号主模型改为 `qwen3.8-flash` 后）：大纲 + 正文 2 次调用成功，合计 0.2966 CU |
+| 真实 AI → PPTX 全链路 | 通过：AI 生成 4 页 → 导出 74,897 字节 → 上传签名 URL → 下载 sha256 一致；原生文本、无栅格图 |
 
 ## 已知限制
 
-1. 真实 LLM 生成未验证：账号默认模型 `xiaomi/mimo-v2.5` 已从 OpenRouter 下架，`llm.complete` 返回 `APP_PROVIDER_ERROR`。切换账号可用模型后即可重测。
-2. 真实 UI 点击全流程未自动化：宿主窗口是跨域 iframe，当前浏览器工具无法操作其内部节点；已用同一宿主 RPC 覆盖 `tools.invoke` / `upload.inline`，React 交互层仍需人工点一次。
-3. App 342 尚未提交审核、未发布，其他用户访问未验证。
-4. 市场 Tool 复用未达成（需求阻塞，详见 docs/tool-registry.md）。
-5. 额度余额与单次调用成本未查询；已发生的真实调用未观察到计费。
+1. 真实 UI 点击全流程未自动化：宿主窗口是跨域 iframe，当前浏览器工具无法操作其内部节点；已用同一宿主 RPC 覆盖 `llm.complete` / `tools.invoke` / `upload.inline`，React 交互层仍需人工点一次。
+2. App 342 尚未提交审核、未发布，其他用户访问未验证（当前 v0.1.1，version_id 949）。
+3. 市场 Tool 复用未达成（需求阻塞，详见 docs/tool-registry.md）。
+4. PPTX 尚未在 PowerPoint 中人工打开验收（已用 XML 断言原生文本、无 `<p:pic>`）。
+5. 额度余额未查询；已发生的真实调用合计 0.2966 CU。
 6. 真实调用中发现并已修复 `upload.inline` 参数契约问题（详见 docs/test-report.md T12）。
 
 ## 安全
