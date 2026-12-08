@@ -833,10 +833,14 @@ code {
 .config-card {
   padding: 18px 20px;
   display: grid;
-  grid-template-columns: 1.1fr 1fr 1.4fr 1.5fr;
+  grid-template-columns: 1fr 1fr;
   gap: 18px;
   align-items: end;
   text-align: left;
+}
+
+.config-card > * {
+  min-width: 0;
 }
 
 .hero .config-card {
@@ -884,8 +888,9 @@ code {
 
 .theme-choices {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+  min-width: 0;
 }
 
 .theme-choice {
@@ -898,6 +903,7 @@ code {
   background: var(--card);
   cursor: pointer;
   text-align: left;
+  min-width: 0;
   transition: border-color var(--dur-fast) ease, box-shadow var(--dur) ease, background var(--dur-fast) ease;
 }
 
@@ -928,18 +934,23 @@ code {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  overflow: hidden;
 }
 
 .theme-choice-text b {
   font-size: 12.5px;
   font-weight: 600;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .theme-choice-text small {
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .submit-row {
@@ -1838,10 +1849,6 @@ code {
    Responsive
    ============================================================ */
 @media (max-width: 1080px) {
-  .config-card {
-    grid-template-columns: 1fr 1fr;
-  }
-
   .editor-grid {
     grid-template-columns: 168px minmax(0, 1fr) 312px;
     gap: 12px;

@@ -1,7 +1,7 @@
 {
   "slug": "deckpilot-ai-penn",
   "name": "DeckPilot AI",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "tagline": "一句话生成可编辑的演示文稿",
   "description": "输入主题与受众，Anna 原生 AI 生成大纲与正文，在工作台中编辑、换主题，并导出文字可编辑的 16:9 PPTX。",
   "category": "productivity",
