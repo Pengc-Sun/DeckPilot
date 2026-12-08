@@ -1,0 +1,114 @@
+# DeckPilot AI
+
+在 Anna 平台上用一句话生成可编辑的演示文稿：输入主题、受众、页数与风格，由 **Anna 原生 LLM** 生成大纲与正文，在工作台中编辑、切换主题，最后导出 **16:9、文字可原生编辑的 PPTX**。
+
+> 状态：本地开发与本地验证完成；Anna 平台**尚未发布**（App 342 当前为 DRAFT）。真实 LLM 调用、Executa 上架与发布均未执行，见 [docs/cost-log.md](docs/cost-log.md) 与 [docs/anna-verification.md](docs/anna-verification.md)。
+
+## 功能
+
+- 创建页：主题（≤500 字）、页数 4–10、中文/英文、受众、商务深蓝 / 简约浅色两套主题。
+- 大纲页：可编辑标题与要点、可排序；页数与请求严格一致。
+- 编辑工作台：缩略图、16:9 预览、标题/正文编辑、主题切换、演讲备注、单页 AI 优化（P1）。
+- 导出：把**最终编辑后的内容**交给 `deckpilot-export` Executa，返回真实 PPTX；每页都是原生文本框（无栅格化），中英文均可编辑。
+- 异常处理：`INVALID_INPUT` / `AI_UNAVAILABLE` / `INVALID_OUTPUT` / `QUOTA_EXCEEDED` / `TOOL_UNAVAILABLE` / `EXPORT_FAILED`；失败保留草稿，不静默回退 Mock。
+
+## 架构
+
+```
+UI Runtime（React + TS + Vite，静态 SPA，bundle/）
+  └─ PresentationService（mock | real）
+       ├─ Anna 原生 AI：anna.llm.complete（大纲 / 正文 / 单页）
+       ├─ 导出：anna.tools.invoke → deckpilot-export Executa（自建，stdio JSON-RPC v2）
+       └─ 文件交付：anna.upload.inline → 平台 URL
+```
+
+- **统一 Presentation JSON 是编辑与导出的唯一数据源**；预览与 PPTX 共用 `src/templates/layouts.ts`，不会出现两套排版。
+- Mock 与 Real 实现同一业务契约；Mock 模式在 UI 中明确标识，且导出结果标注为「浏览器本地生成」。
+
+### 关于「复用市场 PPT Tool」
+
+SPEC 要求优先复用市场 Tool。本次逐项核查了 staging 市场里的 Presenton 三个工具、Anna 官方三个模板工具与 `ppt-engine`，结论是**没有一个可以绑定到 App 342**（private 可见性、`local` 分发指向他人机器、已被其他 App 占用、或只提供模板 HTML）。逐项字段、官方规则与报错原文见 [docs/tool-registry.md](docs/tool-registry.md)。
+
+因此按 SPEC 5 / 5.2 的降级条款自建了**最薄的导出 Executa**（仅 1 个方法），并**不声称**已复用市场工具；SPEC 16.3 的「至少一个市场 Tool 实质调用成功」额外验收要求**未达成**，属于需求阻塞。
+
+## 目录
+
+```
+app.json                  上架元数据（slug: deckpilot-ai-penn，bundled_executas）
+manifest.json             App manifest（schema 4，required_executas: bundled:deckpilot-export，UI 视图）
+index.html                SPA 入口（含 anna-tool-ids.js sidecar 引用）
+src/                      应用代码（schemas / services / templates / export / state / pages / runtime）
+tests/                    Vitest：62 个测试
+executas/deckpilot-export 自建导出 Executa（executa.json / describe manifest / plugin.ts / README）
+scripts/                  Executa 打包与归档端到端验证脚本
+bundle/                   静态构建产物（Vite 输出，入库存档）
+docs/                     平台验证、市场工具核查、额度记录、测试报告
+```
+
+## 本地开发
+
+```sh
+npm install
+npm run dev          # 无宿主时自动进入 Mock；强制 Mock 用 ?deckpilot=mock
+npm run typecheck
+npm test             # 62 个测试（含 10 个 Executa 协议测试）
+npm run build        # tsc --noEmit + vite build → bundle/
+```
+
+真实模式需要在 Anna 窗口内打开（`AnnaAppRuntime.connect()` 读取 `?wid=&t=`）。
+
+### 导出 Executa
+
+```sh
+npm run build:executa -- --bundle-only          # dist/plugin.cjs
+anna-app executa dev --dir executas/deckpilot-export --describe
+anna-app executa dev --dir executas/deckpilot-export --invoke build_pptx --args '{"presentation":{…}}'
+```
+
+打包成多文件归档（官方 Node 二进制 + 启动器 + 插件），再本地走一遍安装后的启动方式：
+
+```sh
+npm run build:executa -- \
+  --platform darwin-arm64=/path/to/node-v24.19.0-darwin-arm64/bin/node \
+  --platform linux-x86_64=/path/to/node-v24.19.0-linux-x64/bin/node
+npm run verify:executa -- executas/deckpilot-export/dist/deckpilot-export-0.1.0-darwin-arm64.tar.gz
+```
+
+细节见 [executas/deckpilot-export/README.md](executas/deckpilot-export/README.md)。`dist/` 不入库，发布前需重新构建。
+
+## 部署到 Anna（命令按官方 CLI）
+
+```sh
+anna-app validate --strict
+anna-app apps push            # 发布 bundled Executa、写入 anna-tool-ids.js、更新草稿（不发布）
+anna-app apps cut 0.1.0
+anna-app apps submit-review
+anna-app apps release 0.1.0   # 审核通过后
+```
+
+`app.json.slug` 必须是 `deckpilot-ai-penn`（App 342 的现有 slug），否则 CLI 会按新 slug 创建第二个 App。以上平台写操作**尚未执行**，需账号所有者授权。
+
+## 验证结果（2026-12-08，本机 macOS arm64 / Node 24.19.0）
+
+| 检查 | 结果 |
+|---|---|
+| `npm test` | 7 个文件、62 个测试通过 |
+| `npm run typecheck` | 通过 |
+| `npm run build` | 通过 |
+| `anna-app validate --strict` | ✓ passed |
+| 官方 CLI `executa dev --describe/--health/--invoke` | 均成功，返回 3 页、60163 字节的 `PK` 文件 |
+| darwin-arm64 归档端到端（解压 → symlink 启动 → 导出） | 通过（`EXECUTA_HOME` 与仅 symlink 两种方式） |
+| linux-x86_64 归档 | 已构建（44 MB，sha256 `78265e90…`），**未在本机运行** |
+| 真实 LLM / 工具调用 | **0 次**，额度消耗 0 |
+
+## 已知限制
+
+1. 自建 Executa 尚未在云端 Agent（linux-x86_64）实装运行；同一 Agent 上 `ppt-engine` 曾安装失败，风险未消除。
+2. 完整真实链路（`tools.invoke` → `upload.inline` → 下载 URL）与 PPTX 在 PowerPoint 中的人工验收未执行。
+3. App 342 未发布、未送审，其他用户访问未验证。
+4. 市场 Tool 复用未达成（需求阻塞，详见 docs/tool-registry.md）。
+5. 额度余额与单次调用成本未查询。
+
+## 安全
+
+仓库不含 PAT、账号凭证、私人数据与 `node_modules`；`dist/`、`.anna/`、`bundle/anna-tool-ids.js`、`.env*` 均被忽略。真实计费、发布与 GitHub 相关操作由账号所有者授权后执行。
