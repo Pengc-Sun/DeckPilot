@@ -19,10 +19,12 @@ function Deck({ service, client, mode }: { service: PresentationService; client:
 
   return (
     <div className="app">
-      <div className={mode === 'mock' ? 'mode-chip' : 'mode-chip real'} role="status">
-        <span className="dot" aria-hidden />
-        {mode === 'mock' ? 'Mock 预览（未调用 AI）' : 'Real 模式（Anna 原生 AI）'}
-      </div>
+      {state.step === 'create' ? (
+        <div className={mode === 'mock' ? 'mode-chip' : 'mode-chip real'} role="status">
+          <span className="dot" aria-hidden />
+          {mode === 'mock' ? 'Mock 预览（未调用 AI）' : 'Real 模式（Anna 原生 AI）'}
+        </div>
+      ) : null}
 
       {state.step === 'create' ? (
         <CreatePage
@@ -35,6 +37,7 @@ function Deck({ service, client, mode }: { service: PresentationService; client:
 
       {state.step === 'outline' ? (
         <OutlinePage
+          mode={mode}
           request={state.request}
           outline={state.outline}
           busy={state.busy === 'slides'}
@@ -50,6 +53,7 @@ function Deck({ service, client, mode }: { service: PresentationService; client:
 
       {state.step === 'editor' && state.presentation ? (
         <EditorPage
+          mode={mode}
           presentation={state.presentation}
           selected={slide}
           busy={state.busy}

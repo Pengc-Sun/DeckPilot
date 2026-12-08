@@ -17,6 +17,7 @@ import {
 import { slideWarnings, THEMES as THEME_IDS, type Presentation, type Slide, type Theme } from '../schemas/presentation';
 import { THEMES } from '../templates/themes';
 import type { ExportResult } from '../services/types';
+import type { ServiceMode } from '../services/types';
 import type { SaveState } from '../state/useDeckPilot';
 import { SlidePreview } from '../components/SlidePreview';
 import { ThumbnailList } from '../components/ThumbnailList';
@@ -59,6 +60,7 @@ function SaveChip({ state }: { state: SaveState }) {
 }
 
 export function EditorPage({
+  mode,
   presentation,
   selected,
   busy,
@@ -73,6 +75,7 @@ export function EditorPage({
   onBack,
   onDismissError,
 }: {
+  mode: ServiceMode;
   presentation: Presentation;
   selected: Slide | null;
   busy: string | null;
@@ -135,7 +138,8 @@ export function EditorPage({
           <div className="deck-name">
             <b title={presentation.title}>{presentation.title}</b>
             <small>
-              {presentation.slides.length} 页 · 16:9 · {THEMES[presentation.theme].label[presentation.language]}
+              {presentation.slides.length} 页 · 16:9 · {THEMES[presentation.theme].label[presentation.language]} ·{' '}
+              {mode === 'mock' ? 'Mock' : 'Real'}
             </small>
           </div>
           <SaveChip state={saveState} />

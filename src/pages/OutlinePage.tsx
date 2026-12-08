@@ -5,6 +5,7 @@ import {
   type CreateRequest,
   type OutlineItem,
 } from '../schemas/presentation';
+import type { ServiceMode } from '../services/types';
 import { THEMES } from '../templates/themes';
 import { Logo } from '../components/Logo';
 import { Badge, Banner, Button, Card, EmptyState, IconButton, Stepper } from '../components/ui';
@@ -12,6 +13,7 @@ import { Badge, Banner, Button, Card, EmptyState, IconButton, Stepper } from '..
 const LANGUAGE_LABEL: Record<string, string> = { 'zh-CN': '简体中文', en: 'English' };
 
 export function OutlinePage({
+  mode,
   request,
   outline,
   busy,
@@ -23,6 +25,7 @@ export function OutlinePage({
   onConfirm,
   onDismissError,
 }: {
+  mode: ServiceMode;
   request: CreateRequest | null;
   outline: OutlineItem[];
   busy: boolean;
@@ -47,7 +50,9 @@ export function OutlinePage({
           <span className="topbar-divider" aria-hidden />
           <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
             <span className="page-title">大纲确认</span>
-            <span className="page-sub">编辑、排序或删除后生成正文</span>
+            <span className="page-sub">
+              编辑、排序或删除后生成正文 · {mode === 'mock' ? 'Mock' : 'Real'}
+            </span>
           </div>
         </div>
         <div className="topbar-right">
