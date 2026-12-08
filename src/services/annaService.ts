@@ -8,6 +8,10 @@ import {
   type Presentation,
   type Slide,
 } from '../schemas/presentation';
+import { buildProposal, validateCopilotSlide, type CopilotRequest } from '../schemas/copilot';
+import { validateSpeakerScript } from '../schemas/speaker';
+import type { SpeakerStyle } from '../schemas/speaker';
+import { validateAiIssues } from '../schemas/review';
 import type { AnnaClient, LlmReply } from '../runtime/anna';
 import {
   buildToolArgs,
@@ -18,7 +22,7 @@ import {
 import { deliverBytes } from '../export/deliver';
 import { sanitizeFileName } from '../export/localPptx';
 import { AppError, toAppError } from './errors';
-import { outlinePrompt, singleSlidePrompt, slidesPrompt } from './prompts';
+import { copilotPrompt, outlinePrompt, reviewPrompt, singleSlidePrompt, slidesPrompt, speakerPrompt } from './prompts';
 import type { ExportResult, PresentationService } from './types';
 
 export interface AnnaServiceConfig {
@@ -30,6 +34,9 @@ export interface AnnaServiceConfig {
 const OUTLINE_MAX_TOKENS = 2048;
 const SLIDES_MAX_TOKENS = 4096;
 const SINGLE_SLIDE_MAX_TOKENS = 1024;
+const COPILOT_MAX_TOKENS = 1200;
+const SPEAKER_MAX_TOKENS = 4096;
+const REVIEW_MAX_TOKENS = 1600;
 
 export function createAnnaService(client: AnnaClient, config: AnnaServiceConfig): PresentationService {
   async function complete(purpose: string, prompt: string, maxTokens: number): Promise<LlmReply> {
@@ -94,6 +101,49 @@ export function createAnnaService(client: AnnaClient, config: AnnaServiceConfig)
         throw new AppError('INVALID_OUTPUT', `单页校验失败：${result.issues.join('；')}`);
       }
       return { ...result.slide, id: current.id, layout: current.layout };
+    },
+
+    async copilot(presentation: Presentation, request: CopilotRequest) {
+      const before = presentation.slides.find((slide) => slide.id === request.slideId);
+      if (!before) throw new AppError('INVALID_INPUT', `未找到页面 ${request.slideId}`);
+
+      const reply = await complete('copilot', copilotPrompt(presentation, before, request), COPILOT_MAX_TOKENS);
+      const parsed = parseModelJson(reply.text) as { slide?: unknown; summary?: unknown };
+      const result = validateCopilotSlide(parsed?.slide ?? parsed, before);
+      if (!result.slide) {
+        throw new AppError('INVALID_OUTPUT', `AI 修改校验失败：${result.issues.join('；')}`);
+      }
+      const proposal = buildProposal(
+        before,
+        result.slide,
+        request.action,
+        typeof parsed?.summary === 'string' ? parsed.summary : '',
+      );
+      if (proposal.changes.length === 0) {
+        throw new AppError('INVALID_OUTPUT', 'AI 未产生任何修改，请换个说法再试');
+      }
+      return proposal;
+    },
+
+    async generateSpeakerScript(presentation: Presentation, durationMinutes: number, style: SpeakerStyle = 'business') {
+      const totalSeconds = Math.round(durationMinutes * 60);
+      const reply = await complete('speaker', speakerPrompt(presentation, totalSeconds, style), SPEAKER_MAX_TOKENS);
+      const parsed = parseModelJson(reply.text) as { entries?: unknown };
+      const result = validateSpeakerScript(parsed, presentation, totalSeconds);
+      if (!result.script) {
+        throw new AppError('INVALID_OUTPUT', `讲稿校验失败：${result.issues.join('；')}`);
+      }
+      return result.script;
+    },
+
+    async reviewWithAi(presentation: Presentation) {
+      const reply = await complete('review', reviewPrompt(presentation), REVIEW_MAX_TOKENS);
+      const parsed = parseModelJson(reply.text) as unknown;
+      const result = validateAiIssues(parsed, presentation);
+      if (result.issues.length === 0 && result.dropped > 0) {
+        throw new AppError('INVALID_OUTPUT', 'AI 审查结果无法解析，请重试');
+      }
+      return result.issues;
     },
 
     async exportPptx(presentation: Presentation): Promise<ExportResult> {

@@ -140,3 +140,96 @@ describe('selectedSlide', () => {
     expect(selectedSlide(initialState)).toBeNull();
   });
 });
+
+describe('v1.2 editing actions', () => {
+  it('applies an AI slide edit and undoes it', () => {
+    const editor = editorState();
+    const before = editor.presentation!.slides[1];
+    const applied = reducer(editor, {
+      type: 'applySlideEdit',
+      slide: { ...before, bullets: ['AI 改写后的要点'] },
+    });
+    expect(applied.presentation?.slides[1].bullets).toEqual(['AI 改写后的要点']);
+    expect(applied.lastEdit?.slideId).toBe(before.id);
+    const undone = reducer(applied, { type: 'undoSlideEdit' });
+    expect(undone.presentation?.slides[1].bullets).toEqual(before.bullets);
+    expect(undone.lastEdit).toBeNull();
+  });
+
+  it('clears undo after a manual edit', () => {
+    const editor = editorState();
+    const before = editor.presentation!.slides[1];
+    const applied = reducer(editor, { type: 'applySlideEdit', slide: { ...before, title: 'AI' } });
+    const manual = reducer(applied, { type: 'updateSlide', id: before.id, patch: { title: '手动' } });
+    expect(manual.lastEdit).toBeNull();
+    expect(reducer(manual, { type: 'undoSlideEdit' })).toBe(manual);
+  });
+
+  it('undoes the last theme switch without touching content', () => {
+    const editor = editorState();
+    const switched = reducer(editor, { type: 'setTheme', theme: 'tech' });
+    expect(switched.presentation?.theme).toBe('tech');
+    expect(switched.lastTheme).toBe('business');
+    expect(switched.presentation?.slides).toEqual(editor.presentation?.slides);
+    const undone = reducer(switched, { type: 'undoTheme' });
+    expect(undone.presentation?.theme).toBe('business');
+    expect(undone.lastTheme).toBeNull();
+  });
+
+  it('adds, moves and removes slides within guard rails', () => {
+    const editor = editorState();
+    const fresh = { id: 'n1', title: '新页面', layout: 'bullets' as const, bullets: ['要点'] };
+    const added = reducer(editor, { type: 'addSlide', slide: fresh, afterId: 's2' });
+    expect(added.presentation?.slides.map((slide) => slide.id)).toEqual(['s1', 's2', 'n1', 's3', 's4', 's5', 's6']);
+    expect(added.selectedSlideId).toBe('n1');
+
+    const moved = reducer(added, { type: 'moveSlide', id: 'n1', direction: 1 });
+    expect(moved.presentation?.slides.map((slide) => slide.id)).toEqual(['s1', 's2', 's3', 'n1', 's4', 's5', 's6']);
+
+    expect(reducer(moved, { type: 'moveSlide', id: 's1', direction: 1 })).toBe(moved);
+    expect(reducer(moved, { type: 'removeSlide', id: 's1' })).toBe(moved);
+    expect(reducer(moved, { type: 'removeSlide', id: 's6' })).toBe(moved);
+
+    const removed = reducer(moved, { type: 'removeSlide', id: 'n1' });
+    expect(removed.presentation?.slides).toHaveLength(6);
+  });
+
+  it('never removes below the minimum page count or above the maximum', () => {
+    const editor = editorState();
+    const four = {
+      ...editor,
+      presentation: { ...editor.presentation!, slides: editor.presentation!.slides.slice(0, 4) },
+    };
+    expect(reducer(four, { type: 'removeSlide', id: 's2' })).toBe(four);
+
+    const ten = {
+      ...editor,
+      presentation: {
+        ...editor.presentation!,
+        slides: [...editor.presentation!.slides, ...editor.presentation!.slides.slice(0, 4)],
+      },
+    };
+    expect(reducer(ten, { type: 'addSlide', slide: { id: 'x', title: 'x', layout: 'bullets', bullets: [] }, afterId: 's2' })).toBe(ten);
+  });
+
+  it('applies speaker notes in bulk', () => {
+    const editor = editorState();
+    const notes = reducer(editor, {
+      type: 'applyNotes',
+      notes: [
+        { id: 's2', text: '第一段讲稿' },
+        { id: 's3', text: '第二段讲稿' },
+      ],
+    });
+    expect(notes.presentation?.slides[1].notes).toBe('第一段讲稿');
+    expect(notes.presentation?.slides[2].notes).toBe('第二段讲稿');
+  });
+
+  it('loads a saved presentation and resets the session', () => {
+    const loaded = reducer(initialState, { type: 'loadPresentation', presentation: SAMPLE_ZH_6, projectId: 'p-1' });
+    expect(loaded.step).toBe('editor');
+    expect(loaded.projectId).toBe('p-1');
+    expect(loaded.selectedSlideId).toBe('s1');
+    expect(reducer(loaded, { type: 'newSession' })).toEqual(initialState);
+  });
+});

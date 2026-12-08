@@ -19,6 +19,18 @@ function useElementWidth<T extends HTMLElement>() {
   return { ref, width };
 }
 
+const FONT_STACKS: Record<string, string> = {
+  'Microsoft YaHei': '"Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", sans-serif',
+  SimHei: '"SimHei", "Heiti SC", "Microsoft YaHei", sans-serif',
+  SimSun: '"SimSun", "Songti SC", "Noto Serif CJK SC", serif',
+  Georgia: 'Georgia, "Times New Roman", "Songti SC", serif',
+  Arial: 'Arial, "Helvetica Neue", sans-serif',
+};
+
+function fontStack(font: string): string {
+  return FONT_STACKS[font] ?? 'Arial, "Helvetica Neue", sans-serif';
+}
+
 function pct(value: number, total: number): string {
   return `${(value / total) * 100}%`;
 }
@@ -41,7 +53,7 @@ function TextBlock({ spec, width, bullets }: { spec: TextSpec; width: number; bu
         lineHeight: `${lineHeight}px`,
         fontWeight: spec.bold ? 700 : 400,
         textAlign: spec.align,
-        fontFamily: spec.font === 'Microsoft YaHei' ? '"Microsoft YaHei", "PingFang SC", sans-serif' : 'Arial, sans-serif',
+        fontFamily: fontStack(spec.font),
       }}
     >
       {spec.lines.map((line, index) => (

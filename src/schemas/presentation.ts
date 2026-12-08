@@ -1,5 +1,17 @@
 export type Language = 'zh-CN' | 'en';
-export type Theme = 'business' | 'minimal';
+export type Theme =
+  | 'business'
+  | 'minimal'
+  | 'tech'
+  | 'executive'
+  | 'dark'
+  | 'academic'
+  | 'education'
+  | 'nature'
+  | 'magazine'
+  | 'gradient'
+  | 'warm'
+  | 'data';
 export type Layout = 'cover' | 'bullets' | 'two-column' | 'summary';
 
 export interface CreateRequest {
@@ -34,7 +46,20 @@ export interface Presentation {
 }
 
 export const LANGUAGES: Language[] = ['zh-CN', 'en'];
-export const THEMES: Theme[] = ['business', 'minimal'];
+export const THEMES: Theme[] = [
+  'business',
+  'minimal',
+  'tech',
+  'executive',
+  'dark',
+  'academic',
+  'education',
+  'nature',
+  'magazine',
+  'gradient',
+  'warm',
+  'data',
+];
 export const LAYOUTS: Layout[] = ['cover', 'bullets', 'two-column', 'summary'];
 
 export const MIN_SLIDES = 4;

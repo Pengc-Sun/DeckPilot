@@ -5,11 +5,17 @@ import type {
   Slide,
   Theme,
 } from '../schemas/presentation';
-import { MIN_SLIDES } from '../schemas/presentation';
+import { MAX_SLIDES, MIN_SLIDES } from '../schemas/presentation';
 import type { ExportResult } from '../services/types';
 
 export type Step = 'create' | 'outline' | 'editor';
 export type Busy = null | 'outline' | 'slides' | 'regenerate' | 'export';
+
+export interface SlideEdit {
+  slideId: string;
+  before: Slide;
+  after: Slide;
+}
 
 export interface DeckState {
   step: Step;
@@ -21,6 +27,10 @@ export interface DeckState {
   error: string | null;
   warnings: string[];
   exportResult: ExportResult | null;
+  /** Last AI-applied slide edit, used by the one-step undo in the editor. */
+  lastEdit: SlideEdit | null;
+  lastTheme: Theme | null;
+  projectId: string | null;
 }
 
 export const initialState: DeckState = {
@@ -33,6 +43,9 @@ export const initialState: DeckState = {
   error: null,
   warnings: [],
   exportResult: null,
+  lastEdit: null,
+  lastTheme: null,
+  projectId: null,
 };
 
 export type DeckAction =
@@ -47,10 +60,20 @@ export type DeckAction =
   | { type: 'selectSlide'; id: string }
   | { type: 'updateSlide'; id: string; patch: Partial<Slide> }
   | { type: 'setTheme'; theme: Theme }
+  | { type: 'undoTheme' }
+  | { type: 'addSlide'; slide: Slide; afterId: string }
+  | { type: 'removeSlide'; id: string }
+  | { type: 'moveSlide'; id: string; direction: -1 | 1 }
+  | { type: 'applyNotes'; notes: { id: string; text: string }[] }
   | { type: 'startRegenerate' }
   | { type: 'slideRegenerated'; slide: Slide }
   | { type: 'startExport' }
   | { type: 'exportDone'; result: ExportResult }
+  | { type: 'applySlideEdit'; slide: Slide }
+  | { type: 'undoSlideEdit' }
+  | { type: 'loadPresentation'; presentation: Presentation; projectId?: string }
+  | { type: 'setProjectId'; projectId: string }
+  | { type: 'newSession' }
   | { type: 'fail'; message: string }
   | { type: 'clearError' };
 
@@ -116,7 +139,7 @@ export function reducer(state: DeckState, action: DeckAction): DeckState {
 
     case 'startSlides':
       if (!canStart(state, 'slides')) return state;
-      return { ...state, busy: 'slides', error: null, warnings: [] };
+      return { ...state, busy: 'slides', error: null, warnings: [], lastEdit: null };
 
     case 'slidesReady':
       return {
@@ -127,6 +150,9 @@ export function reducer(state: DeckState, action: DeckAction): DeckState {
         busy: null,
         error: null,
         warnings: action.warnings,
+        lastEdit: null,
+        lastTheme: null,
+        projectId: null,
       };
 
     case 'selectSlide':
@@ -136,6 +162,7 @@ export function reducer(state: DeckState, action: DeckAction): DeckState {
       if (!state.presentation) return state;
       return {
         ...state,
+        lastEdit: null,
         presentation: {
           ...state.presentation,
           slides: state.presentation.slides.map((slide) =>
@@ -145,8 +172,73 @@ export function reducer(state: DeckState, action: DeckAction): DeckState {
       };
 
     case 'setTheme':
+      if (!state.presentation || state.presentation.theme === action.theme) return state;
+      return {
+        ...state,
+        lastTheme: state.presentation.theme,
+        presentation: { ...state.presentation, theme: action.theme },
+      };
+
+    case 'undoTheme':
+      if (!state.presentation || !state.lastTheme) return state;
+      return {
+        ...state,
+        lastTheme: null,
+        presentation: { ...state.presentation, theme: state.lastTheme },
+      };
+
+    case 'addSlide': {
+      if (!state.presentation || state.presentation.slides.length >= MAX_SLIDES) return state;
+      const slides = [...state.presentation.slides];
+      const index = slides.findIndex((slide) => slide.id === action.afterId);
+      const insertAt = index < 0 ? slides.length - 1 : Math.min(index + 1, slides.length - 1);
+      slides.splice(insertAt, 0, action.slide);
+      return {
+        ...state,
+        selectedSlideId: action.slide.id,
+        presentation: { ...state.presentation, slides },
+      };
+    }
+
+    case 'removeSlide': {
+      if (!state.presentation || state.presentation.slides.length <= MIN_SLIDES) return state;
+      const index = state.presentation.slides.findIndex((slide) => slide.id === action.id);
+      if (index <= 0 || index >= state.presentation.slides.length - 1) return state;
+      const slides = state.presentation.slides.filter((slide) => slide.id !== action.id);
+      return {
+        ...state,
+        selectedSlideId:
+          state.selectedSlideId === action.id ? slides[Math.max(0, index - 1)]?.id ?? null : state.selectedSlideId,
+        presentation: { ...state.presentation, slides },
+      };
+    }
+
+    case 'moveSlide': {
       if (!state.presentation) return state;
-      return { ...state, presentation: { ...state.presentation, theme: action.theme } };
+      const slides = state.presentation.slides;
+      const index = slides.findIndex((slide) => slide.id === action.id);
+      const target = index + action.direction;
+      if (index <= 0 || index >= slides.length - 1) return state;
+      if (target <= 0 || target >= slides.length - 1) return state;
+      const next = [...slides];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return { ...state, lastEdit: null, presentation: { ...state.presentation, slides: next } };
+    }
+
+    case 'applyNotes':
+      if (!state.presentation) return state;
+      return {
+        ...state,
+        lastEdit: null,
+        presentation: {
+          ...state.presentation,
+          slides: state.presentation.slides.map((slide) => {
+            const note = action.notes.find((item) => item.id === slide.id);
+            return note ? { ...slide, notes: note.text } : slide;
+          }),
+        },
+      };
 
     case 'startRegenerate':
       if (!canStart(state, 'regenerate')) return state;
@@ -154,9 +246,28 @@ export function reducer(state: DeckState, action: DeckAction): DeckState {
 
     case 'slideRegenerated':
       if (!state.presentation) return { ...state, busy: null };
+      {
+        const before = state.presentation.slides.find((slide) => slide.id === action.slide.id);
+        return {
+          ...state,
+          busy: null,
+          lastEdit: before ? { slideId: before.id, before, after: action.slide } : null,
+          presentation: {
+            ...state.presentation,
+            slides: state.presentation.slides.map((slide) =>
+              slide.id === action.slide.id ? action.slide : slide,
+            ),
+          },
+        };
+      }
+
+    case 'applySlideEdit': {
+      if (!state.presentation) return state;
+      const before = state.presentation.slides.find((slide) => slide.id === action.slide.id);
+      if (!before) return state;
       return {
         ...state,
-        busy: null,
+        lastEdit: { slideId: before.id, before, after: action.slide },
         presentation: {
           ...state.presentation,
           slides: state.presentation.slides.map((slide) =>
@@ -164,6 +275,35 @@ export function reducer(state: DeckState, action: DeckAction): DeckState {
           ),
         },
       };
+    }
+
+    case 'undoSlideEdit': {
+      if (!state.presentation || !state.lastEdit) return state;
+      const { slideId, before } = state.lastEdit;
+      return {
+        ...state,
+        lastEdit: null,
+        presentation: {
+          ...state.presentation,
+          slides: state.presentation.slides.map((slide) => (slide.id === slideId ? before : slide)),
+        },
+      };
+    }
+
+    case 'loadPresentation':
+      return {
+        ...initialState,
+        step: 'editor',
+        presentation: action.presentation,
+        selectedSlideId: action.presentation.slides[0]?.id ?? null,
+        projectId: action.projectId ?? null,
+      };
+
+    case 'setProjectId':
+      return { ...state, projectId: action.projectId };
+
+    case 'newSession':
+      return initialState;
 
     case 'startExport':
       if (!canStart(state, 'export')) return state;

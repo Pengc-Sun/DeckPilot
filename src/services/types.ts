@@ -1,4 +1,7 @@
 import type { CreateRequest, OutlineItem, Presentation, Slide } from '../schemas/presentation';
+import type { CopilotProposal, CopilotRequest } from '../schemas/copilot';
+import type { ReviewIssue } from '../schemas/review';
+import type { SpeakerScript, SpeakerStyle } from '../schemas/speaker';
 
 export type ServiceMode = 'mock' | 'real';
 
@@ -23,5 +26,9 @@ export interface PresentationService {
   generateOutline(request: CreateRequest): Promise<OutlineItem[]>;
   generateSlides(request: CreateRequest, outline: OutlineItem[]): Promise<Presentation>;
   regenerateSlide(presentation: Presentation, slideId: string, instruction: string): Promise<Slide>;
+  /** One-page AI edit; returns a proposal the user must confirm. */
+  copilot(presentation: Presentation, request: CopilotRequest): Promise<CopilotProposal>;
+  generateSpeakerScript(presentation: Presentation, durationMinutes: number, style?: SpeakerStyle): Promise<SpeakerScript>;
+  reviewWithAi(presentation: Presentation): Promise<ReviewIssue[]>;
   exportPptx(presentation: Presentation): Promise<ExportResult>;
 }

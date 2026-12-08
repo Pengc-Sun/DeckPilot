@@ -61,11 +61,14 @@ function splitColumns(bullets: string[]): [string[], string[]] {
  */
 export function computeLayout(slide: Slide, themeId: ThemeSpec['id'], language: Language): LayoutSpec {
   const theme = THEMES[themeId];
-  const font = fontFor(language);
+  const titleFont = theme.titleFont ?? fontFor(language);
+  const bodyFont = theme.bodyFont ?? titleFont;
   const m = theme.marginIn;
   const contentW = CANVAS.w - m * 2;
+  const shape = theme.accentShape ?? 'short';
 
   if (slide.layout === 'cover') {
+    const align = theme.coverAlign ?? 'center';
     const titleBox: Box = { x: m, y: 2.3, w: contentW, h: 1.7 };
     const subtitleBox: Box = { x: m, y: 4.1, w: contentW, h: 0.8 };
     const bodyBox: Box = { x: m, y: 5.0, w: contentW, h: 1.4 };
@@ -73,29 +76,34 @@ export function computeLayout(slide: Slide, themeId: ThemeSpec['id'], language: 
       canvas: CANVAS,
       background: theme.background,
       surface: theme.surface,
-      accentBar: { box: { x: CANVAS.w / 2 - 0.8, y: 4.0, w: 1.6, h: 0.06 }, color: theme.accent },
+      accentBar:
+        shape === 'none'
+          ? null
+          : shape === 'wide'
+            ? { box: { x: m, y: 3.98, w: contentW * 0.6, h: 0.05 }, color: theme.accent }
+            : { box: { x: CANVAS.w / 2 - 0.8, y: 4.0, w: 1.6, h: 0.06 }, color: theme.accent },
       title: text(titleBox, [slide.title], {
-        align: 'center',
+        align,
         sizePt: theme.coverTitleSizePt,
         bold: true,
         color: theme.titleColor,
-        font,
+        font: titleFont,
       }),
       subtitle: slide.subtitle
         ? text(subtitleBox, [slide.subtitle], {
-            align: 'center',
+            align,
             sizePt: theme.subtitleSizePt,
             color: theme.muted,
-            font,
+            font: bodyFont,
           })
         : null,
       body: slide.bullets.length
         ? [
             text(bodyBox, slide.bullets, {
-              align: 'center',
+              align,
               sizePt: theme.bodySizePt,
               color: theme.bodyColor,
-              font,
+              font: bodyFont,
             }),
           ]
         : [],
@@ -116,12 +124,12 @@ export function computeLayout(slide: Slide, themeId: ThemeSpec['id'], language: 
       text({ x: m, y: bodyTop, w: colW, h: bodyH }, left, {
         sizePt: theme.bodySizePt,
         color: theme.bodyColor,
-        font,
+        font: bodyFont,
       }),
       text({ x: m + colW + gap, y: bodyTop, w: colW, h: bodyH }, right, {
         sizePt: theme.bodySizePt,
         color: theme.bodyColor,
-        font,
+        font: bodyFont,
       }),
     );
   } else {
@@ -129,7 +137,7 @@ export function computeLayout(slide: Slide, themeId: ThemeSpec['id'], language: 
       text({ x: m, y: bodyTop, w: contentW, h: bodyH }, slide.bullets, {
         sizePt: theme.bodySizePt,
         color: theme.bodyColor,
-        font,
+        font: bodyFont,
       }),
     );
   }
@@ -138,18 +146,23 @@ export function computeLayout(slide: Slide, themeId: ThemeSpec['id'], language: 
     canvas: CANVAS,
     background: theme.background,
     surface: theme.surface,
-    accentBar: { box: { x: m, y: 1.68, w: 1.4, h: 0.07 }, color: theme.accent },
+    accentBar:
+      shape === 'none'
+        ? null
+        : shape === 'wide'
+          ? { box: { x: m, y: 1.68, w: contentW * 0.5, h: 0.05 }, color: theme.accent }
+          : { box: { x: m, y: 1.68, w: 1.4, h: 0.07 }, color: theme.accent },
     title: text(titleBox, [slide.title], {
       sizePt: theme.titleSizePt,
       bold: true,
       color: theme.titleColor,
-      font,
+      font: titleFont,
     }),
     subtitle: slide.subtitle
       ? text({ x: m, y: 1.78, w: contentW, h: 0.5 }, [slide.subtitle], {
           sizePt: theme.subtitleSizePt,
           color: theme.muted,
-          font,
+          font: bodyFont,
         })
       : null,
     body,
