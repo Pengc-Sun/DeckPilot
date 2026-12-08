@@ -15,18 +15,18 @@ export function ThumbnailList({
   onSelect: (id: string) => void;
 }) {
   return (
-    <nav className="thumbnails" aria-label="页面列表">
+    <nav className="thumbs" aria-label="页面列表">
       {slides.map((slide, index) => (
         <button
           key={slide.id}
           type="button"
-          className={slide.id === selectedId ? 'thumbnail selected' : 'thumbnail'}
+          className={slide.id === selectedId ? 'thumb selected' : 'thumb'}
           onClick={() => onSelect(slide.id)}
           aria-current={slide.id === selectedId}
         >
-          <span className="thumbnail-index">{index + 1}</span>
+          <span className="thumb-index">{index + 1}</span>
           <SlidePreview slide={slide} theme={theme} language={language} compact />
-          <span className="thumbnail-title">{slide.title}</span>
+          <span className="thumb-title">{slide.title || '未命名页面'}</span>
         </button>
       ))}
     </nav>

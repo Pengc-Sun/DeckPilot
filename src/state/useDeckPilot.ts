@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { validateCreateRequest, type CreateRequest } from '../schemas/presentation';
 import type { AnnaClient } from '../runtime/anna';
 import { errorMessage } from '../services/errors';
@@ -7,6 +7,9 @@ import { initialState, reducer, selectedSlide, type DeckState } from './deck';
 
 const DRAFT_KEY = 'deckpilot:draft';
 const DRAFT_DEBOUNCE_MS = 800;
+
+/** Draft persistence status, surfaced in the editor toolbar. */
+export type SaveState = 'off' | 'idle' | 'saving' | 'saved' | 'error';
 
 interface Draft {
   request: CreateRequest | null;
@@ -18,6 +21,7 @@ interface Draft {
 
 export function useDeckPilot(service: PresentationService, client: AnnaClient | null) {
   const [state, dispatch] = useReducer(reducer, initialState);
+  const [saveState, setSaveState] = useState<SaveState>(client ? 'idle' : 'off');
   const restored = useRef(false);
 
   useEffect(() => {
@@ -32,6 +36,7 @@ export function useDeckPilot(service: PresentationService, client: AnnaClient | 
           dispatch({ type: 'slidesReady', presentation: draft.presentation, warnings: [] });
           if (draft.selectedSlideId) dispatch({ type: 'selectSlide', id: draft.selectedSlideId });
         }
+        setSaveState('saved');
       } catch {
         // A missing or unreadable draft must never block a fresh session.
       }
@@ -52,8 +57,12 @@ export function useDeckPilot(service: PresentationService, client: AnnaClient | 
   useEffect(() => {
     if (!client || !restored.current) return;
     if (!persistable.presentation && persistable.outline.length === 0) return;
+    setSaveState('saving');
     const timer = setTimeout(() => {
-      void client.storageSet(DRAFT_KEY, persistable).catch(() => {});
+      void client.storageSet(DRAFT_KEY, persistable).then(
+        () => setSaveState('saved'),
+        () => setSaveState('error'),
+      );
     }, DRAFT_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [client, persistable]);
@@ -81,7 +90,14 @@ export function useDeckPilot(service: PresentationService, client: AnnaClient | 
     if (!state.request || state.busy !== null) return;
     dispatch({ type: 'startSlides' });
     try {
-      const presentation = await service.generateSlides(state.request, state.outline);
+      // The outline is editable (reorder / remove), so its length is the source
+      // of truth for the page count handed to the model and the export validator.
+      const outline = state.outline.map((item) => ({
+        ...item,
+        points: item.points.filter((point) => point.trim().length > 0),
+      }));
+      const request: CreateRequest = { ...state.request, slideCount: outline.length };
+      const presentation = await service.generateSlides(request, outline);
       dispatch({ type: 'slidesReady', presentation, warnings: [] });
       if (client) void client.setTitle(presentation.title).catch(() => {});
     } catch (err) {
@@ -115,5 +131,5 @@ export function useDeckPilot(service: PresentationService, client: AnnaClient | 
     }
   }, [service, state.presentation, state.busy]);
 
-  return { state, dispatch, submitCreate, confirmOutline, regenerate, exportPptx };
+  return { state, dispatch, submitCreate, confirmOutline, regenerate, exportPptx, saveState };
 }

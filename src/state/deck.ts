@@ -5,6 +5,7 @@ import type {
   Slide,
   Theme,
 } from '../schemas/presentation';
+import { MIN_SLIDES } from '../schemas/presentation';
 import type { ExportResult } from '../services/types';
 
 export type Step = 'create' | 'outline' | 'editor';
@@ -39,6 +40,7 @@ export type DeckAction =
   | { type: 'outlineReady'; outline: OutlineItem[]; warnings: string[] }
   | { type: 'updateOutlineItem'; id: string; patch: Partial<OutlineItem> }
   | { type: 'moveOutlineItem'; id: string; direction: -1 | 1 }
+  | { type: 'removeOutlineItem'; id: string }
   | { type: 'backToCreate' }
   | { type: 'startSlides' }
   | { type: 'slidesReady'; presentation: Presentation; warnings: string[] }
@@ -101,6 +103,11 @@ export function reducer(state: DeckState, action: DeckAction): DeckState {
     case 'moveOutlineItem': {
       const index = state.outline.findIndex((item) => item.id === action.id);
       return { ...state, outline: moveItem(state.outline, index, action.direction) };
+    }
+
+    case 'removeOutlineItem': {
+      if (state.outline.length <= MIN_SLIDES) return state;
+      return { ...state, outline: state.outline.filter((item) => item.id !== action.id) };
     }
 
     case 'backToCreate':

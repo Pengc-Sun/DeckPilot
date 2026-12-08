@@ -9,30 +9,42 @@ import { selectedSlide } from './state/deck';
 import { CreatePage } from './pages/CreatePage';
 import { OutlinePage } from './pages/OutlinePage';
 import { EditorPage } from './pages/EditorPage';
+import { Logo } from './components/Logo';
+import { Card } from './components/ui';
 
 function Deck({ service, client, mode }: { service: PresentationService; client: AnnaClient | null; mode: ServiceMode }) {
-  const { state, dispatch, submitCreate, confirmOutline, regenerate, exportPptx } = useDeckPilot(service, client);
+  const { state, dispatch, submitCreate, confirmOutline, regenerate, exportPptx, saveState } = useDeckPilot(service, client);
   const slide = selectedSlide(state);
+  const clearError = () => dispatch({ type: 'clearError' });
 
   return (
     <div className="app">
-      <div className={mode === 'mock' ? 'mode-badge mock' : 'mode-badge real'}>
-        {mode === 'mock' ? 'Mock 模式（未调用 Anna AI 与平台工具）' : 'Real 模式（Anna 原生 AI）'}
+      <div className={mode === 'mock' ? 'mode-chip' : 'mode-chip real'} role="status">
+        <span className="dot" aria-hidden />
+        {mode === 'mock' ? 'Mock 预览（未调用 AI）' : 'Real 模式（Anna 原生 AI）'}
       </div>
 
       {state.step === 'create' ? (
-        <CreatePage busy={state.busy === 'outline'} error={state.error} onSubmit={submitCreate} />
+        <CreatePage
+          busy={state.busy === 'outline'}
+          error={state.error}
+          onSubmit={submitCreate}
+          onDismissError={clearError}
+        />
       ) : null}
 
       {state.step === 'outline' ? (
         <OutlinePage
+          request={state.request}
           outline={state.outline}
           busy={state.busy === 'slides'}
           error={state.error}
           onChange={(id, patch) => dispatch({ type: 'updateOutlineItem', id, patch })}
           onMove={(id, direction) => dispatch({ type: 'moveOutlineItem', id, direction })}
+          onRemove={(id) => dispatch({ type: 'removeOutlineItem', id })}
           onBack={() => dispatch({ type: 'backToCreate' })}
           onConfirm={confirmOutline}
+          onDismissError={clearError}
         />
       ) : null}
 
@@ -43,12 +55,14 @@ function Deck({ service, client, mode }: { service: PresentationService; client:
           busy={state.busy}
           error={state.error}
           exportResult={state.exportResult}
+          saveState={saveState}
           onSelect={(id) => dispatch({ type: 'selectSlide', id })}
           onUpdateSlide={(id, patch) => dispatch({ type: 'updateSlide', id, patch })}
           onTheme={(theme) => dispatch({ type: 'setTheme', theme })}
           onRegenerate={regenerate}
           onExport={exportPptx}
           onBack={() => dispatch({ type: 'backToCreate' })}
+          onDismissError={clearError}
         />
       ) : null}
     </div>
@@ -92,19 +106,40 @@ export function App() {
   }, [mode, client]);
 
   if (mode === null) {
-    return <div className="app loading">正在连接 Anna…</div>;
-  }
-
-  if (mode === 'real' && !client) {
     return (
-      <div className="app loading">
-        <p className="error">未连接到 Anna 宿主，无法使用真实 AI 与导出工具。</p>
-        <p>请在 Anna 窗口中打开本应用，或在地址后加 <code>?deckpilot=mock</code> 使用 Mock 模式。</p>
+      <div className="boot">
+        <Logo size={40} />
+        <p style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <span className="spinner dark" aria-hidden /> 正在连接 Anna…
+        </p>
       </div>
     );
   }
 
-  if (!service) return <div className="app loading">正在初始化…</div>;
+  if (mode === 'real' && !client) {
+    return (
+      <div className="boot">
+        <Logo size={40} />
+        <Card>
+          <div style={{ display: 'grid', gap: 10, maxWidth: 460, textAlign: 'left' }}>
+            <strong>未连接到 Anna 宿主</strong>
+            <p style={{ color: 'var(--muted)', fontSize: 13 }}>
+              真实 AI 与导出需要从 Anna 窗口打开本应用。也可以加上 <code>?deckpilot=mock</code> 使用 Mock 模式预览界面。
+            </p>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  if (!service) {
+    return (
+      <div className="boot">
+        <Logo size={40} />
+        <p>正在初始化工作台…</p>
+      </div>
+    );
+  }
 
   return <Deck service={service} client={client} mode={mode} />;
 }

@@ -84,6 +84,19 @@ describe('reducer', () => {
     expect(moved.outline.map((i) => i.id)).toEqual(['s1', 's3', 's2', 's4', 's5', 's6']);
   });
 
+  it('removes an outline item but never below the minimum page count', () => {
+    const outlined = reducer(reducer(initialState, { type: 'startOutline', request }), {
+      type: 'outlineReady',
+      outline,
+      warnings: [],
+    });
+    const removed = reducer(outlined, { type: 'removeOutlineItem', id: 's3' });
+    expect(removed.outline.map((i) => i.id)).toEqual(['s1', 's2', 's4', 's5', 's6']);
+
+    const four = { ...outlined, outline: outlined.outline.slice(0, 4) };
+    expect(reducer(four, { type: 'removeOutlineItem', id: 's1' })).toBe(four);
+  });
+
   it('updates a single slide and swaps the theme', () => {
     const editor = editorState();
     const updated = reducer(editor, { type: 'updateSlide', id: 's2', patch: { title: '改过的标题' } });
