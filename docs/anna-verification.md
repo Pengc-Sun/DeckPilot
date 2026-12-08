@@ -195,6 +195,8 @@ Node 二进制来源：`https://nodejs.org/dist/v24.19.0/`，`SHASUMS256.txt` �
 | v1.2 App 交付版本 | `apps cut 1.2.1` + 控制台安装 | version_id 959；1.2.0（958）为缺少全屏权限的中间切版 |
 | v1.2 真实 AI | 宿主 RPC `llm.complete` | Copilot 0.0655、讲稿 0.2466、审查 0.1431 CU，均为 `qwen3.8-flash` 合法结构化输出 |
 | v1.2 主题导出 | 宿主 RPC `tools.invoke build_pptx` | 科技蓝紫：背景 #0B1026、强调 #8B5CF6、Microsoft YaHei、无栅格图 |
+| v1.2 提交审核 | `apps submit-review deckpilot-ai-penn` | `pending_review`，锁定 v1.2.1；API `review_candidate_version=1.2.1` |
+| v1.2 发布尝试 | `apps release 1.2.1` | 平台拒绝：`cannot release until APPROVED`；需管理员审核，无 SLA |
 
 ### 由真实调用发现并修复的问题
 

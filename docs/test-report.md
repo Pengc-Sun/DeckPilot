@@ -27,7 +27,7 @@ App 版本：v1.2 系列最终为 `1.2.1`（version_id 959，DRAFT），导出 E
 | T15 | 中英文显示 | Vitest（两种样例）+ 真实中文文件 | ✅ 中文真实文件显示正常；英文由本地样例覆盖 | `layouts` + `localPptx` 测试 |
 | T16 | 异常：模型失败保留草稿 | 真实 LLM 失败 + `deck` 状态机 | ✅ 失败不改变已有内容，可手动重试 | `fail` action 测试；真实模式不静默回退 Mock |
 | T17 | 重复点击 / 加载态 | Vitest | ✅ 导出中再次点击不触发第二次调用 | `deck` 测试 |
-| T18 | 发布后访问 | — | ⛔ 未执行（未提交审核、未发布） | App 342 仍为 draft |
+| T18 | 发布后访问 | — | ⏳ 审核中 | 已提交审核（PENDING_REVIEW，锁定 v1.2.1）；`apps release 1.2.1` 返回 `cannot release until APPROVED` |
 | T19 | 额度消耗 | 真实调用记录 | ✅ 0.2966 CU（大纲 0.1103 + 正文 0.1862）；工具与上传 0 | 合计占已授权 50 的 0.6% |
 | T20 | 其他用户可用性 | — | ⛔ 未执行 | 需发布后验证 |
 
@@ -116,3 +116,16 @@ App 版本：v1.2 系列最终为 `1.2.1`（version_id 959，DRAFT），导出 E
 | 累计 | | **0.7518 CU** |
 
 余额接口（`/api/v1/user/quota`、`/api/v1/user/credits`）返回 403（仅超管），无法程序化读取剩余额度；上表按返回的 `_meta.quotaConsumed` 记账。
+
+
+## 发布状态（2026-12-08 17:40）
+
+| 步骤 | 命令 | 结果 |
+|---|---|---|
+| 提交审核 | `anna-app apps submit-review deckpilot-ai-penn` | ✅ `submitted for review`；status `pending_review`，锁定 `v1.2.1` |
+| API 校验 | `GET /api/v1/apps/342` | `status=pending_review`、`review_candidate_version=1.2.1`、`latest_version=null`、`installable_version=null` |
+| 控制台 | Developer Console 应用卡片 | 显示 “In review”，安装按钮为 `安装 v1.2.1` |
+| 尝试发布 | `anna-app apps release 1.2.1` | ⛔ 平台拒绝：`app status is pending_review; release not permitted — awaiting admin approval — cannot release until APPROVED` |
+| 开发者自装 | Console 安装 v1.2.1 | ✅ `user_installation.installed_version=1.2.1`（developer playground） |
+
+结论：**已提交审核，尚未发布**。管理员审核无 SLA；审核通过（APPROVED）后执行 `anna-app apps release 1.2.1`，再验证其他用户可安装与运行。

@@ -4,8 +4,8 @@
 
 面向学生答辩、工作汇报、商业计划与产品介绍：默认中文 6 页，也可以切换英文、4–10 页与 12 套专业主题。
 
-> **状态**：`v1.2.1`（Anna App 342 · `deckpilot-ai-penn` · version_id 959 · **DRAFT**）。
-> 本地回归、Anna 真实 AI（Copilot / 讲稿 / 审查）、Executa 实装与主题导出均已实测通过；**尚未提交审核与正式发布**。累计额度 `0.7518 CU`（上限 1000），详见 [docs/cost-log.md](docs/cost-log.md)。
+> **状态**：`v1.2.1`（Anna App 342 · `deckpilot-ai-penn` · version_id 959 · **PENDING_REVIEW**，已提交审核并锁定 1.2.1）。
+> 本地回归、Anna 真实 AI（Copilot / 讲稿 / 审查）、Executa 实装与主题导出均已实测通过；正式发布仍在等待管理员审核（`release` 在 APPROVED 前被平台拒绝）。累计额度 `0.7518 CU`（上限 1000），详见 [docs/cost-log.md](docs/cost-log.md)。
 
 ## 核心能力
 
@@ -106,12 +106,12 @@ anna-app validate --strict
 anna-app executa publish      # 发布/更新 deckpilot-export 并上传二进制
 anna-app apps push            # 绑定 bundled Executa、写入 anna-tool-ids.js、更新草稿
 anna-app apps cut 1.2.1       # 当前交付版本（version_id 959）
-anna-app apps submit-review   # 待授权
-anna-app apps release 1.2.1   # 审核通过后，待授权
+anna-app apps submit-review   # 已提交（PENDING_REVIEW，锁定 v1.2.1）
+anna-app apps release 1.2.1   # 等待管理员 APPROVED 后执行
 ```
 
-- 已完成：`validate --strict`、`executa publish`（0.2.0）、`apps push`、`apps cut 1.2.1`、控制台安装。
-- 未完成：提交审核与正式发布（需要账号所有者授权）。
+- 已完成：`validate --strict`、`executa publish`（0.2.0）、`apps push`、`apps cut 1.2.1`、`submit-review`（PENDING_REVIEW）、控制台安装。
+- 未完成：`release`（平台要求管理员审核通过，报错 `cannot release until APPROVED`）。
 - `app.json.slug` 必须是 `deckpilot-ai-penn`，否则 CLI 会按新 slug 创建第二个 App。
 
 ## 验证结果（2026-12-08，macOS arm64 / Node 24.19.0；v1.2.1）
@@ -133,7 +133,7 @@ anna-app apps release 1.2.1   # 审核通过后，待授权
 ## 已知限制
 
 1. 真实 UI 点击全流程未自动化：Anna 宿主窗口是跨域 iframe，浏览器工具无法操作内部节点；v1.2 的 AI 能力已通过同一宿主 RPC 实测，React 交互层仍需人工点一次。
-2. App 342 尚未提交审核、未发布（当前 v1.2.1，version_id 959），其他用户访问未验证。
+2. App 342 已提交审核（`pending_review`，候选版本 1.2.1），但**尚未发布**；管理员审核通过前 `release` 被平台拒绝，其他用户访问未验证。
 3. 市场 Tool 复用未达成（需求阻塞，见 docs/tool-registry.md）。
 4. PPTX 尚未在 PowerPoint 中人工打开验收（已用 XML 断言原生文本、无 `<p:pic>`）。
 5. 余额接口 `/user/quota`、`/user/credits` 仅超管可用；额度按 `_meta.quotaConsumed` 记账，累计 0.7518 CU。
