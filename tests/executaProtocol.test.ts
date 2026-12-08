@@ -5,6 +5,7 @@ import JSZip from 'jszip';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SAMPLE_EN_4, SAMPLE_ZH_6 } from '../src/mocks/samples';
 import type { Presentation } from '../src/schemas/presentation';
+import executaManifest from '../executas/deckpilot-export/manifest.json';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const pluginPath = join(root, 'executas', 'deckpilot-export', 'dist', 'plugin.cjs');
@@ -89,7 +90,10 @@ describe('deckpilot-export executa protocol', () => {
   it('completes the v2 initialize handshake without declaring host capabilities', async () => {
     const { result } = await rpc('init', 'initialize', {});
     expect(result?.protocolVersion).toBe('2.0');
-    expect(result?.server_info).toEqual({ name: 'deckpilot-export', version: '0.1.0' });
+    expect(result?.server_info).toEqual({
+      name: executaManifest.display_name,
+      version: executaManifest.version,
+    });
     expect(result?.capabilities).toEqual({});
   });
 

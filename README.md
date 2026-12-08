@@ -2,10 +2,16 @@
 
 在 Anna 平台上用一句话生成可编辑的演示文稿：输入主题、受众、页数与风格，由 **Anna 原生 LLM** 生成大纲与正文，在工作台中编辑、切换主题，最后导出 **16:9、文字可原生编辑的 PPTX**。
 
-> 状态：本地开发与本地验证完成；Anna 平台**尚未发布**（App 342 当前为 DRAFT）。真实 LLM 调用、Executa 上架与发布均未执行，见 [docs/cost-log.md](docs/cost-log.md) 与 [docs/anna-verification.md](docs/anna-verification.md)。
+> 状态：v1.2.1（App 342，version_id 959，DRAFT）。本地回归、Anna 真实 AI / Executa / 主题导出均已验证；正式发布待审核授权。累计额度 0.7518 CU，见 [docs/cost-log.md](docs/cost-log.md)。
 
 ## 功能
 
+- **Theme Studio**：12 套专业主题（商务/学术/创意/数据分类），创建页与编辑台实时切换、缩略图预览、切换撤销；预览、演示、PPTX 共用同一套主题与布局规则。
+- **AI Copilot**：自然语言单页编辑，重新生成 / 精简 / 扩写 / 润色 / 翻译；结构化校验后给出差异预览，确认才应用，可一步撤销。
+- **AI Speaker**：5/10/15/20/30 分钟与 5 种风格，一次生成逐页讲稿；可编辑、复制、写入演讲备注，演示模式直接读取。
+- **AI Review**：本地规则检测 + 确定性评分（结构/内容/语言/完整度）与用户主动触发的 AI 深度审查；问题可定位页面或转交 Copilot。AI 审查不代表事实认证。
+- **Presenter**：全屏或沉浸式演示、键盘翻页、页码、计时器、讲稿与下一页预览。
+- **Workspace**：项目自动保存、历史列表、搜索、重命名、复制、删除确认、继续编辑；Anna Storage 优先，Mock 使用本地存储。
 - 界面：蓝紫品牌设计令牌（天空蓝 → 品牌蓝 → 科技紫），三步流程指示器，首页 AI 创作 Hero，大纲双栏卡片，三栏编辑工作台（缩略图 / 16:9 预览 / 内容·设计·AI 面板），全屏预览、缩放、自动保存状态与响应式布局。
 - 创建页：主题（≤500 字）、页数 4–10、中文/英文、受众、商务深蓝 / 简约浅色两套主题；4 个快捷主题确定性填充，不调用 AI。
 - 大纲页：可编辑标题与要点、可排序；页数与请求严格一致。
@@ -89,7 +95,7 @@ anna-app apps release 0.1.0   # 审核通过后
 
 `app.json.slug` 必须是 `deckpilot-ai-penn`（App 342 的现有 slug），否则 CLI 会按新 slug 创建第二个 App。以上平台写操作**尚未执行**，需账号所有者授权。
 
-## 验证结果（2026-12-08，本机 macOS arm64 / Node 24.19.0）
+## 验证结果（2026-12-08，本机 macOS arm64 / Node 24.19.0；v1.2.1）
 
 | 检查 | 结果 |
 |---|---|
@@ -105,14 +111,17 @@ anna-app apps release 0.1.0   # 审核通过后
 | 真实文件上传 | 通过：`upload.inline` 返回签名 URL 并可下载 |
 | 真实 LLM | 通过（账号主模型改为 `qwen3.8-flash` 后）：大纲 + 正文 2 次调用成功，合计 0.2966 CU |
 | 真实 AI → PPTX 全链路 | 通过：AI 生成 4 页 → 导出 74,897 字节 → 上传签名 URL → 下载 sha256 一致；原生文本、无栅格图 |
+| v1.2 回归 | 109 个测试通过（12 主题、Copilot 13、Speaker 6、Review 12、Workspace 6 等）；`tsc`、`vite build`、`validate --strict` 通过 |
+| 真实 Copilot / 讲稿 / 审查 | 通过：`qwen3.8-flash`；0.0655 + 0.2466 + 0.1431 = 0.4552 CU；Copilot 结构化单页修改、讲稿 4 页共 180 秒、审查 2 条结构化问题 |
+| 真实主题导出（科技蓝紫） | 通过：Executa 0.2.0 输出 #0B1026 背景 / #8B5CF6 强调、Microsoft YaHei、原生文本；69,976 字节 |
 
 ## 已知限制
 
-1. 真实 UI 点击全流程未自动化：宿主窗口是跨域 iframe，当前浏览器工具无法操作其内部节点；已用同一宿主 RPC 覆盖 `llm.complete` / `tools.invoke` / `upload.inline`，React 交互层仍需人工点一次。
-2. App 342 尚未提交审核、未发布，其他用户访问未验证（当前 v0.2.2，version_id 956）。
+1. 真实 UI 点击全流程未自动化：宿主窗口是跨域 iframe，当前浏览器工具无法操作其内部节点；v1.2 的 Copilot / 讲稿 / 审查均通过真实宿主 RPC 验证，React 交互层仍需人工点一次。
+2. App 342 尚未提交审核、未发布，其他用户访问未验证（当前 v1.2.1，version_id 959）。
 3. 市场 Tool 复用未达成（需求阻塞，详见 docs/tool-registry.md）。
 4. PPTX 尚未在 PowerPoint 中人工打开验收（已用 XML 断言原生文本、无 `<p:pic>`）。
-5. 额度余额未查询；已发生的真实调用合计 0.2966 CU。
+5. 额度余额无可用查询接口（`/user/quota` 等仅超管可用）；按 `_meta.quotaConsumed` 记账，累计 0.7518 CU。
 6. 真实调用中发现并已修复 `upload.inline` 参数契约问题（详见 docs/test-report.md T12）。
 
 ## 安全

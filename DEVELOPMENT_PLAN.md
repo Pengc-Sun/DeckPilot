@@ -92,3 +92,18 @@
 ## 9. Coding Agent 启动指令
 
 读取 SPEC.md 与 DEVELOPMENT_PLAN.md，检查当前目录是否已有可复用项目，保留现有实现，不覆盖无关仓库。执行 Phase 0，依据官方 CLI/SDK 与真实工具 schema 完成平台集成。之后按阶段自主完成不涉及认证、付费、发布的代码与测试，遇到需要用户授权的操作明确列出命令。最终分别报告本地测试、Anna 真实测试、平台发布及 GitHub 状态，不把模拟结果当作真实结果。
+
+## 10. v1.2 增量执行计划（已执行）
+
+| Phase | 内容 | 状态 | 证据 |
+|---|---|---|---|
+| 0 | 检查现有代码 / Anna 接口 / 额度 | 完成 | 余额接口仅超管可用；以 `_meta.quotaConsumed` 记账 |
+| 1 | Theme Studio 12 套主题与注册表 | 完成 | themes.test 12 主题 × 全样例布局校验；创建/编辑台选择器 |
+| 2 | AI Copilot | 完成 | copilot.test 13 项；Mock UI 差异预览/确认/撤销验证 |
+| 3 | AI Speaker | 完成 | speaker.test 6 项；Mock 5 分钟/自然口语生成 6 页并写入备注 |
+| 4 | AI Review | 完成 | review.test 12 项；真实 AI 返回 2 条结构化问题 |
+| 5 | Presenter | 完成 | 键盘翻页 / Esc / 计时 / 备注 / 下一页预览实测 |
+| 6 | Workspace 自动保存与历史 | 完成 | workspace.test 6 项；UI 搜索/重命名/复制/删除/继续编辑实测 |
+| 7 | 回归、构建与版本交付 | 完成 | 109 测试、`tsc`、`vite build`、`validate --strict`；Executa 0.2.0；App 1.2.1 |
+
+约束：不新增后端 / 外部模型；AI 局部更新；真实调用按 ≤150 预算执行（实际 0.4552 CU）。

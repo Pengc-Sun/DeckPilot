@@ -1,6 +1,6 @@
 {
   "display_name": "deckpilot-export",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "DeckPilot PPTX 导出：把最终编辑后的 Presentation JSON 渲染为 16:9、文字可编辑的 PPTX。",
   "host_capabilities": [],
   "tools": [

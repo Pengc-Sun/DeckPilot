@@ -1,7 +1,7 @@
 # 测试报告（真实执行记录）
 
 执行日期：2026-12-08。环境：macOS 25.5.0 arm64，Node v24.19.0；Anna staging；App 342 `deckpilot-ai-penn`（名称 `DeckPilot AI`）。
-App 版本：`0.1.0`（version_id 948）上执行了首轮真实测试；修复 `upload.inline` 后切版 `0.1.1`（949）；UI 改版后切版 `0.2.0`（953）与 `0.2.1`（954），当前安装 v0.2.1。状态 DRAFT。
+App 版本：v1.2 系列最终为 `1.2.1`（version_id 959，DRAFT），导出 Executa `0.2.0`（executa_version 611）。此前的 0.1.0（948）/0.1.1（949）/0.2.0（953）/0.2.1（954）/0.2.2（956）/1.2.0（958）切版均保留。
 云端 Agent：`agent_7f1f026bca8c4b1cb3279bb6418f36aa`，linux-x86_64，online。
 真实 AI 调用授权：Phase 0 已授权 ≤50 额度。
 
@@ -82,3 +82,37 @@ App 版本：`0.1.0`（version_id 948）上执行了首轮真实测试；修复 
 - 2026-12-08 17:05：修复中等宽度（~1130px）下「风格」两枚主题卡溢出配置卡的问题——配置栅格改为固定两列、主题卡文本省略；在 1000 / 1130 / 1201 / 1440 宽度实测主题卡均在卡片内、页面无横向溢出。`apps push` rev 7、`apps cut 0.2.2`（956）、控制台安装 v0.2.2。
 - 2026-12-08 16:59：UI 改版修复（模式标识只在首页固定展示，工作台并入顶部信息）→ `apps push` rev 6、`apps cut 0.2.1`（954）、控制台安装 v0.2.1；真实窗口确认新 UI 渲染、草稿恢复与「已自动保存」状态。
 - 2026-12-08 16:57：UI 改版（蓝紫品牌设计令牌、三步流程、三栏工作台）——Mock 回归：65 测试通过、`tsc`/`vite build` 通过；1200×800 与 900×620 无横向溢出；创建→大纲（排序/删除）→编辑（主题/预览/缩放/AI 面板）→导出全流程通过。未产生 AI 调用。
+
+
+## v1.2 增量测试（2026-12-08，Anna staging + 本地）
+
+| ID | 测试 | 方式 | 结果 | 证据 |
+|---|---|---|---|---|
+| V01 | 12 套主题注册与布局 | Vitest | ✅ 12 个唯一 id、双语元数据、每主题 × 两种样例 × 全部页面均在画布内 | tests/themes.test.ts |
+| V02 | 主题切换不改正文 + 撤销 | Vitest + Mock UI | ✅ 切换后 slides 深度相等；撤销恢复旧主题 | deck.test / UI 实测「已切换主题为 商务深蓝 → 撤销」 |
+| V03 | 主题导出一致性 | 真实 Executa 调用 | ✅ 科技蓝紫导出 slide XML：背景 #0B1026、强调 #8B5CF6、Microsoft YaHei、无 `<p:pic>` | 69,976 字节，sha256 `7efa1bee…852a` |
+| V04 | Copilot 差异/确认/取消/撤销 | Mock UI | ✅ 润色提案展示前后差异；确认后状态更新；撤销恢复；取消不变 | 截图与 DOM 断言 |
+| V05 | Copilot 真实单页编辑 | 宿主 RPC `llm.complete` | ✅ `qwen3.8-flash` 返回 id/layout 合法、3 条要点；quota 0.0655 CU | 输出 JSON 校验通过 |
+| V06 | Copilot 非法输出拒绝 | Vitest | ✅ id/布局变更、>5 条、空标题均被拒绝 | tests/copilot.test.ts |
+| V07 | 讲稿生成与备注写入 | Mock UI | ✅ 5 分钟/自然口语 → 6 页、合计 5:00；写入后中间备注更新 | DOM 断言 |
+| V08 | 讲稿真实生成 | 宿主 RPC `llm.complete` | ✅ 4 页 ids s1–s4，40/50/50/40=180 秒；quota 0.2466 CU | 输出条目校验 |
+| V09 | 本地质量检测与评分 | Vitest | ✅ 重复标题/要点、超量、语言混用、缺备注均被检出；评分确定性（100 − 固定扣分） | tests/review.test.ts |
+| V10 | AI 深度审查真实调用 | 宿主 RPC `llm.complete` | ✅ 返回 2 条结构化问题（severity/slideId/field/suggestion 合法）；quota 0.1431 CU | 首条定位 s3 双栏布局建议 |
+| V11 | 问题定位与转交 Copilot | Mock UI | ✅ 定位选中对应页；转交后自动切到 Copilot 并预填建议 | DOM 断言 |
+| V12 | 演示模式 | Mock UI | ✅ 打开为第 2/6 页；→ 到 3/6；Esc 退出；计时与本页建议时长显示 | 截图 |
+| V13 | 页面新增/删除/排序 | Vitest + UI | ✅ 新增后 7 页并选中；删除回 6 页；封面/总结不可移出、<4 页不可删 | deck.test / UI |
+| V14 | Workshop 历史管理 | Vitest + UI | ✅ 自动保存（保存中→已自动保存）；搜索/重命名/复制/删除确认/继续编辑全部通过 | tests/workspace.test.ts + UI |
+| V15 | 全量回归 | `npm test` / `tsc` / `vite build` / `validate --strict` | ✅ 13 个文件、109 个测试通过；构建与校验通过（fullscreen 权限已声明） | 命令输出 |
+| V16 | 原有生成与导出链路 | Mock + 真实 | ✅ 创建→大纲（编辑/排序/删除）→正文→编辑→导出未被破坏 | 见 T01–T21 |
+
+### v1.2 额度
+
+| 调用 | 模型 | quotaConsumed |
+|---|---|---:|
+| Copilot 单页润色 | qwen3.8-flash | 0.0655 CU |
+| Speaker 3 分钟 4 页 | qwen3.8-flash | 0.2466 CU |
+| AI Review 4 页 | qwen3.8-flash | 0.1431 CU |
+| **v1.2 新增合计** | | **0.4552 CU** |
+| 累计 | | **0.7518 CU** |
+
+余额接口（`/api/v1/user/quota`、`/api/v1/user/credits`）返回 403（仅超管），无法程序化读取剩余额度；上表按返回的 `_meta.quotaConsumed` 记账。

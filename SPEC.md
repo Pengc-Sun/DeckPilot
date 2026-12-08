@@ -246,3 +246,20 @@ anna-app apps publish --help
 ## 17. 未确认事项与完成定义
 
 已知：App ID 342；平台要求至少一个 required Executa；市场截图存在两个 Presenton 候选及三个 Anna 官方模板工具。名称和 slug 尚需以基本信息核对。尚无真实 Tool ID、调用 schema、费用、PPTX 可编辑性、第三方绑定权限或审核时效的验证证据。本规格为开发目标而非完成报告。最终必须提供实际 GitHub URL、App name、slug、版本及发布状态、真实测试和额度记录；任何缺项明确披露。
+
+## 18. v1.2 增量规格（Theme Studio / Copilot / Speaker / Review / Presenter / Workspace）
+
+基于已跑通的 v0.2.x 架构增量升级，不重建项目，不修改 Anna SDK / Executa 协议 / Manifest 依赖 / 导出链路。
+
+### 18.1 功能范围
+- **Theme Studio**：12 套主题（商务深蓝、简约浅色、科技蓝紫、高端商务、深邃暗黑、学术专业、清新教育、自然绿意、杂志轻奢、创意渐变、温暖橙调、数据分析），含分类筛选、缩略图预览、创建页选择、编辑台实时切换、切换撤销、项目保存；预览 / 演示 / PPTX 共用同一 ThemeSpec。
+- **AI Copilot**：自然语言单页编辑 + 重新生成 / 精简 / 扩写 / 润色 / 翻译；结构化校验（id、layout 固定，正文 ≤5 条）；修改前后差异预览；确认 / 取消；一步撤销；异步期间切换页面不影响提案归属。
+- **AI Speaker**：5/10/15/20/30 分钟，商务 / 学术 / 自然口语 / 产品推介 / 教学五种风格；一次调用生成逐页讲稿；逐页编辑、单页/全部复制；写入演讲备注；演示模式读取。
+- **AI Review**：本地规则引擎（空页、缺标题、标题过长、正文超量、重复标题/要点、布局异常、语言一致性）+ 确定性评分（高 -10 / 中 -5 / 低 -1，四维度）；用户主动触发的 AI 深度审查（结构化校验，未知 slideId/字段丢弃）；问题定位与转交 Copilot。AI 审查不代表事实准确性认证。
+- **Presenter**：全屏（声明 `ui.browser_permissions: ["fullscreen"]`，被拒绝时使用沉浸式覆盖层）、←/→/空格/PageUp/PageDown/Esc、页码、计时器、当前讲稿、下一页预览。
+- **Workspace**：自动保存（防抖）、历史列表、搜索、重命名、复制、删除确认、继续编辑、重新导出；记录包含 Presentation、Outline、Theme、Speaker、更新时间与 schemaVersion；优先 Anna Storage，Mock 本地 dev 使用 localStorage；兼容旧索引。
+
+### 18.2 非功能约束
+- 主题切换、预览、本地检测、演示、撤销均不调用 LLM；AI Review 仅在用户点击时调用。
+- 所有 AI 输出先校验后应用；失败保留原内容，不自动重试。
+- 真实测试额度：v1.2 新增 0.4552 CU（累计 0.7518 CU），远低于 1000 上限。

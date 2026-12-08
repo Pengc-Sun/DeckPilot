@@ -190,6 +190,11 @@ Node 二进制来源：`https://nodejs.org/dist/v24.19.0/`，`SHASUMS256.txt` �
 | 真实 LLM | 窗口 RPC `llm.complete` | 首次失败：默认模型 `xiaomi/mimo-v2.5` 已下架（`APP_PROVIDER_ERROR / -32003`）；把账号主模型改为 `Qwen3.8 Flash` 后**成功**：大纲 4 条（quota 0.1103）、正文 4 页（quota 0.1862），JSON 可解析 |
 | 真实 AI 全链路 | `llm.complete` × 2 → `tools.invoke` → `upload.inline` | **成功**：AI 生成 4 页 → 导出 74,897 字节 → 上传签名 URL → 下载 sha256 `8c02ed4c…35fe`，原生文本、无图片 |
 | 修复版切版 | `apps cut 0.1.1` + 控制台安装 | version_id 949，已安装 v0.1.1（提示 Tools already on your agent） |
+| v1.2 Executa 重建 | `executa publish`（0.2.0） | 两平台归档上传，executa_version 611；12 套主题进入导出链路 |
+| v1.2 全屏权限 | `anna-app validate --strict` | 新增 `ui.browser_permissions: ["fullscreen"]` 后校验通过（此前提示会被 Permissions-Policy 拒绝） |
+| v1.2 App 交付版本 | `apps cut 1.2.1` + 控制台安装 | version_id 959；1.2.0（958）为缺少全屏权限的中间切版 |
+| v1.2 真实 AI | 宿主 RPC `llm.complete` | Copilot 0.0655、讲稿 0.2466、审查 0.1431 CU，均为 `qwen3.8-flash` 合法结构化输出 |
+| v1.2 主题导出 | 宿主 RPC `tools.invoke build_pptx` | 科技蓝紫：背景 #0B1026、强调 #8B5CF6、Microsoft YaHei、无栅格图 |
 
 ### 由真实调用发现并修复的问题
 
