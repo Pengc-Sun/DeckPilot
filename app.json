@@ -2,8 +2,8 @@
   "slug": "deckpilot-ai-penn",
   "name": "DeckPilot AI",
   "version": "1.2.1",
-  "tagline": "一句话生成可编辑的演示文稿",
-  "description": "输入主题与受众，Anna 原生 AI 生成大纲与正文，在工作台中编辑、换主题，并导出文字可编辑的 16:9 PPTX。",
+  "tagline": "从主题到讲稿的 AI 演示工作台",
+  "description": "DeckPilot AI 是一个覆盖「生成 → 改稿 → 讲稿 → 审查 → 演示 → 导出」全流程的 AI 演示文稿工作台。\n\n输入主题、受众与页数，Anna 原生 AI 生成大纲与正文；在专业工作台中用 12 套主题一键换装，用 AI Copilot 以自然语言修改单页（差异预览、确认生效、可撤销），按 5–30 分钟目标生成逐页演讲稿，并用本地规则 + AI 深度审查检查结构与表达。\n\n支持全屏演示、键盘翻页、计时与演讲备注，项目自动保存并可在历史列表中继续编辑。最终导出 16:9、文字可原生编辑的 PPTX，演讲备注一并保留。",
   "category": "productivity",
   "bundled_executas": {
     "deckpilot-export": {
