@@ -109,7 +109,7 @@ anna-app apps release 0.1.0   # 审核通过后
 ## 已知限制
 
 1. 真实 UI 点击全流程未自动化：宿主窗口是跨域 iframe，当前浏览器工具无法操作其内部节点；已用同一宿主 RPC 覆盖 `llm.complete` / `tools.invoke` / `upload.inline`，React 交互层仍需人工点一次。
-2. App 342 尚未提交审核、未发布，其他用户访问未验证（当前 v0.2.1，version_id 954）。
+2. App 342 尚未提交审核、未发布，其他用户访问未验证（当前 v0.2.2，version_id 956）。
 3. 市场 Tool 复用未达成（需求阻塞，详见 docs/tool-registry.md）。
 4. PPTX 尚未在 PowerPoint 中人工打开验收（已用 XML 断言原生文本、无 `<p:pic>`）。
 5. 额度余额未查询；已发生的真实调用合计 0.2966 CU。
