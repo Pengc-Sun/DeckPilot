@@ -1,7 +1,7 @@
 # 测试报告（真实执行记录）
 
 执行日期：2026-12-08。环境：macOS 25.5.0 arm64，Node v24.19.0；Anna staging；App 342 `deckpilot-ai-penn`（名称 `DeckPilot AI`）。
-App 版本：`0.1.0`（version_id 948）上执行了首轮真实测试；修复 `upload.inline` 后切版 `0.1.1`（version_id 949）并安装。两次切版均保留。状态 DRAFT。
+App 版本：`0.1.0`（version_id 948）上执行了首轮真实测试；修复 `upload.inline` 后切版 `0.1.1`（949）；UI 改版后切版 `0.2.0`（953）与 `0.2.1`（954），当前安装 v0.2.1。状态 DRAFT。
 云端 Agent：`agent_7f1f026bca8c4b1cb3279bb6418f36aa`，linux-x86_64，online。
 真实 AI 调用授权：Phase 0 已授权 ≤50 额度。
 
@@ -79,4 +79,5 @@ App 版本：`0.1.0`（version_id 948）上执行了首轮真实测试；修复 
 - 2026-12-08 16:08：账号主模型由「未设置」改为 `Qwen3.8 Flash`，`PUT /api/v1/user-settings/settings` 返回 200。
 - 2026-12-08 16:17–16:18：真实大纲 + 正文 + 导出 + 上传全链路通过（T09/T21），额度合计 0.2966 CU。
 - 2026-12-08 16:20：`apps push` rev 4 + `apps cut 0.1.1`（version_id 949）+ 控制台安装 v0.1.1；提示「Tools already on your agent」。
+- 2026-12-08 16:59：UI 改版修复（模式标识只在首页固定展示，工作台并入顶部信息）→ `apps push` rev 6、`apps cut 0.2.1`（954）、控制台安装 v0.2.1；真实窗口确认新 UI 渲染、草稿恢复与「已自动保存」状态。
 - 2026-12-08 16:57：UI 改版（蓝紫品牌设计令牌、三步流程、三栏工作台）——Mock 回归：65 测试通过、`tsc`/`vite build` 通过；1200×800 与 900×620 无横向溢出；创建→大纲（排序/删除）→编辑（主题/预览/缩放/AI 面板）→导出全流程通过。未产生 AI 调用。
