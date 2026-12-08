@@ -1,35 +1,61 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   ChevronLeft,
   ChevronRight,
   CloudOff,
   Download,
   Eye,
+  Mic,
   Minus,
   Palette,
+  Play,
   Plus,
+  ShieldCheck,
   Sparkles,
   Type,
+  Undo2,
   X,
 } from 'lucide-react';
-import { slideWarnings, THEMES as THEME_IDS, type Presentation, type Slide, type Theme } from '../schemas/presentation';
+import {
+  MAX_SLIDES,
+  MIN_SLIDES,
+  slideWarnings,
+  type Presentation,
+  type Slide,
+  type Theme,
+} from '../schemas/presentation';
 import { THEMES } from '../templates/themes';
 import type { ExportResult } from '../services/types';
-import type { ServiceMode } from '../services/types';
+import type { PresentationService } from '../services/types';
+import type { SpeakerScript, SpeakerStyle } from '../schemas/speaker';
+import type { ReviewIssue } from '../schemas/review';
+import { errorMessage } from '../services/errors';
 import type { SaveState } from '../state/useDeckPilot';
 import { SlidePreview } from '../components/SlidePreview';
 import { ThumbnailList } from '../components/ThumbnailList';
 import { SlideForm } from '../components/SlideForm';
 import { Logo } from '../components/Logo';
+import { ThemeSelector } from '../components/ThemeSelector';
+import { CopilotPanel } from '../components/CopilotPanel';
+import { SpeakerPanel } from '../components/SpeakerPanel';
+import { ReviewPanel } from '../components/ReviewPanel';
+import { PresenterOverlay } from '../components/PresenterOverlay';
 import { Badge, Banner, Button, EmptyState, IconButton, Tabs } from '../components/ui';
 
 const ZOOM_MIN = 60;
 const ZOOM_MAX = 140;
 const ZOOM_STEP = 10;
 
-type PanelTab = 'content' | 'design' | 'ai';
+type PanelTab = 'content' | 'design' | 'copilot' | 'review';
+
+function newSlideId(): string {
+  const random = globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  return `s-${random.slice(0, 8)}`;
+}
 
 function SaveChip({ state }: { state: SaveState }) {
   const text =
@@ -61,41 +87,74 @@ function SaveChip({ state }: { state: SaveState }) {
 
 export function EditorPage({
   mode,
+  service,
   presentation,
   selected,
   busy,
   error,
   exportResult,
   saveState,
+  lastEdit,
+  lastTheme,
+  speaker,
+  onSpeaker,
   onSelect,
   onUpdateSlide,
   onTheme,
-  onRegenerate,
+  onUndoTheme,
+  onUndoEdit,
+  onAddSlide,
+  onRemoveSlide,
+  onMoveSlide,
+  onApplySlide,
+  onApplyNotes,
   onExport,
   onBack,
   onDismissError,
 }: {
-  mode: ServiceMode;
+  mode: 'mock' | 'real';
+  service: PresentationService;
   presentation: Presentation;
   selected: Slide | null;
   busy: string | null;
   error: string | null;
   exportResult: ExportResult | null;
   saveState: SaveState;
+  lastEdit: { slideId: string } | null;
+  lastTheme: Theme | null;
+  speaker: SpeakerScript | null;
+  onSpeaker: (script: SpeakerScript | null) => void;
   onSelect: (id: string) => void;
   onUpdateSlide: (id: string, patch: Partial<Slide>) => void;
   onTheme: (theme: Theme) => void;
-  onRegenerate: (instruction: string) => void;
+  onUndoTheme: () => void;
+  onUndoEdit: () => void;
+  onAddSlide: (slide: Slide, afterId: string) => void;
+  onRemoveSlide: (id: string) => void;
+  onMoveSlide: (id: string, direction: -1 | 1) => void;
+  onApplySlide: (slide: Slide) => void;
+  onApplyNotes: (notes: { id: string; text: string }[]) => void;
   onExport: () => void;
   onBack: () => void;
   onDismissError?: () => void;
 }) {
   const [tab, setTab] = useState<PanelTab>('content');
   const [zoom, setZoom] = useState(100);
-  const [instruction, setInstruction] = useState('');
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
+  const [speakerOpen, setSpeakerOpen] = useState(false);
+  const [presenterOpen, setPresenterOpen] = useState(false);
+  const [speakerDuration, setSpeakerDuration] = useState(10);
+  const [speakerStyle, setSpeakerStyle] = useState<SpeakerStyle>('business');
+  const [aiIssues, setAiIssues] = useState<ReviewIssue[]>([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [copilotSeed, setCopilotSeed] = useState<{ text: string; key: number } | null>(null);
   const stageRef = useRef<HTMLElement | null>(null);
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 });
+
+  const warnings = selected ? slideWarnings(selected, presentation.language) : [];
+  const busyFlag = busy !== null;
+  const selectedIndex = selected ? presentation.slides.findIndex((s) => s.id === selected.id) : -1;
 
   useEffect(() => {
     const el = stageRef.current;
@@ -106,10 +165,6 @@ export function EditorPage({
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-
-  const warnings = selected ? slideWarnings(selected, presentation.language) : [];
-  const busyFlag = busy !== null;
-  const selectedIndex = selected ? presentation.slides.findIndex((s) => s.id === selected.id) : -1;
 
   useEffect(() => {
     if (previewIndex === null) return;
@@ -124,10 +179,38 @@ export function EditorPage({
   }, [previewIndex, presentation.slides.length]);
 
   const previewSlide = previewIndex !== null ? presentation.slides[previewIndex] : null;
-
-  // Fit the 16:9 canvas inside the stage at 100%, then scale by the zoom control.
-  const fitWidth = stageSize.h > 0 ? Math.min(stageSize.w - 32, (stageSize.h - 90) * (16 / 9)) : 0;
+  const fitWidth = stageSize.h > 0 ? Math.min(stageSize.w - 32, (stageSize.h - 190) * (16 / 9)) : 0;
   const canvasWidth = fitWidth > 0 ? Math.max(160, Math.round((fitWidth * zoom) / 100)) : undefined;
+
+  const runAiReview = async () => {
+    if (aiLoading) return;
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      setAiIssues(await service.reviewWithAi(presentation));
+    } catch (err) {
+      setAiError(errorMessage(err));
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const sendIssueToCopilot = (issue: ReviewIssue) => {
+    const suggestion = issue.suggestion ? `。建议：${issue.suggestion}` : '';
+    setCopilotSeed({ text: `根据质量检测结果优化这一页：${issue.message}${suggestion}`, key: Date.now() });
+    setTab('copilot');
+  };
+
+  const addSlide = () => {
+    if (presentation.slides.length >= MAX_SLIDES) return;
+    const afterId = selected?.id ?? presentation.slides[presentation.slides.length - 2]?.id ?? presentation.slides[0].id;
+    onAddSlide(
+      { id: newSlideId(), title: '新页面', layout: 'bullets', bullets: [''] },
+      afterId,
+    );
+  };
+
+  const undoVisible = Boolean(lastEdit) || Boolean(lastTheme);
 
   return (
     <div className="editor-shell">
@@ -147,11 +230,27 @@ export function EditorPage({
         <div className="topbar-right">
           <Button
             size="sm"
+            icon={ShieldCheck}
+            onClick={() => setTab('review')}
+            className={tab === 'review' ? 'btn-active' : undefined}
+            title="质量检测"
+          >
+            <span className="toolbar-opt-label">检测</span>
+          </Button>
+          <Button size="sm" icon={Mic} onClick={() => setSpeakerOpen(true)} title="演讲稿">
+            <span className="toolbar-opt-label">讲稿</span>
+          </Button>
+          <Button size="sm" icon={Play} onClick={() => setPresenterOpen(true)} title="全屏演示">
+            <span className="toolbar-opt-label">演示</span>
+          </Button>
+          <Button
+            size="sm"
             icon={Eye}
             disabled={busyFlag || presentation.slides.length === 0}
             onClick={() => setPreviewIndex(selectedIndex >= 0 ? selectedIndex : 0)}
+            title="预览"
           >
-            预览
+            <span className="toolbar-opt-label">预览</span>
           </Button>
           <Button
             variant="primary"
@@ -196,7 +295,15 @@ export function EditorPage({
         <aside className="thumbs-pane">
           <div className="pane-title">
             <span>幻灯片</span>
-            <Badge>{presentation.slides.length}</Badge>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              <Badge>{presentation.slides.length}</Badge>
+              <IconButton
+                label="新增页面"
+                icon={Plus}
+                disabled={busyFlag || presentation.slides.length >= MAX_SLIDES}
+                onClick={addSlide}
+              />
+            </span>
           </div>
           <ThumbnailList
             slides={presentation.slides}
@@ -205,6 +312,32 @@ export function EditorPage({
             language={presentation.language}
             onSelect={onSelect}
           />
+          <div className="page-ops">
+            <IconButton
+              label="上移本页"
+              icon={ArrowUp}
+              disabled={busyFlag || selectedIndex <= 1}
+              onClick={() => selected && onMoveSlide(selected.id, -1)}
+            />
+            <IconButton
+              label="下移本页"
+              icon={ArrowDown}
+              disabled={busyFlag || selectedIndex < 1 || selectedIndex >= presentation.slides.length - 2}
+              onClick={() => selected && onMoveSlide(selected.id, 1)}
+            />
+            <IconButton
+              label={presentation.slides.length <= MIN_SLIDES ? `至少保留 ${MIN_SLIDES} 页` : '删除本页'}
+              icon={X}
+              tone="danger"
+              disabled={
+                busyFlag ||
+                presentation.slides.length <= MIN_SLIDES ||
+                selectedIndex <= 0 ||
+                selectedIndex >= presentation.slides.length - 1
+              }
+              onClick={() => selected && onRemoveSlide(selected.id)}
+            />
+          </div>
         </aside>
 
         <main className="stage" aria-label="幻灯片预览" ref={stageRef}>
@@ -235,6 +368,20 @@ export function EditorPage({
               onClick={() => setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP))}
             />
           </div>
+
+          {selected ? (
+            <div className="stage-notes">
+              <span className="field-label">演讲备注</span>
+              <textarea
+                className="textarea"
+                rows={2}
+                value={selected.notes ?? ''}
+                disabled={busyFlag}
+                placeholder="这一页的演讲备注，会写入 PPTX 备注页"
+                onChange={(event) => onUpdateSlide(selected.id, { notes: event.target.value })}
+              />
+            </div>
+          ) : null}
         </main>
 
         <aside className="right-pane">
@@ -244,8 +391,9 @@ export function EditorPage({
               onChange={setTab}
               items={[
                 { id: 'content', label: '内容', icon: Type },
-                { id: 'design', label: '设计', icon: Palette },
-                { id: 'ai', label: 'AI', icon: Sparkles },
+                { id: 'design', label: '主题', icon: Palette },
+                { id: 'copilot', label: 'Copilot', icon: Sparkles },
+                { id: 'review', label: '审查', icon: ShieldCheck },
               ]}
             />
           </div>
@@ -264,33 +412,15 @@ export function EditorPage({
               />
             ) : tab === 'design' ? (
               <div className="panel-section">
-                <span className="panel-section-title">演示主题</span>
-                <div className="theme-grid">
-                  {THEME_IDS.map((id) => {
-                    const spec = THEMES[id];
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        className={presentation.theme === id ? 'theme-card selected' : 'theme-card'}
-                        aria-pressed={presentation.theme === id}
-                        disabled={busyFlag}
-                        onClick={() => onTheme(id)}
-                      >
-                        <span className="theme-thumb" style={{ background: spec.background }}>
-                          <i style={{ background: spec.titleColor, width: '70%' }} />
-                          <i style={{ background: spec.bodyColor, width: '90%', opacity: 0.6 }} />
-                          <i style={{ background: spec.accent, width: '40%' }} />
-                        </span>
-                        <span className="theme-meta">
-                          <b>{spec.label[presentation.language]}</b>
-                          <small>{spec.background.toUpperCase()} · 强调色 {spec.accent.toUpperCase()}</small>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="ai-panel-note">切换主题会立即应用到所有页面与导出文件，不调用 AI。</p>
+                <span className="panel-section-title">主题设计</span>
+                <ThemeSelector
+                  value={presentation.theme}
+                  language={presentation.language}
+                  onChange={onTheme}
+                  disabled={busyFlag}
+                  columns={2}
+                />
+                <p className="ai-panel-note">切换主题会即时应用到预览、演示与导出文件，不调用 AI，也不修改正文与讲稿。</p>
                 <hr className="divider" />
                 <div className="summary-row">
                   <span className="summary-label">画布</span>
@@ -300,47 +430,57 @@ export function EditorPage({
                   <span className="summary-label">语言</span>
                   <span className="summary-value">{presentation.language === 'zh-CN' ? '简体中文' : 'English'}</span>
                 </div>
-              </div>
-            ) : (
-              <div className="panel-section">
-                <span className="panel-section-title">AI 优化当前页</span>
-                <p className="ai-panel-note">
-                  只重写第 {selectedIndex + 1} 页，其他页面保持不变；页数与布局不变。
-                </p>
-                <label className="field">
-                  <span>优化指令</span>
-                  <input
-                    className="input"
-                    value={instruction}
-                    disabled={busyFlag}
-                    placeholder="例如：更简洁 / 面向非技术受众"
-                    onChange={(e) => setInstruction(e.target.value)}
-                  />
-                </label>
                 <Button
                   variant="secondary"
                   icon={Sparkles}
-                  loading={busy === 'regenerate'}
-                  disabled={busyFlag || !instruction.trim()}
+                  disabled={busyFlag}
                   onClick={() => {
-                    onRegenerate(instruction.trim());
-                    setInstruction('');
+                    setCopilotSeed({ text: '更简洁、更专业地重写本页', key: Date.now() });
+                    setTab('copilot');
                   }}
                 >
-                  {busy === 'regenerate' ? '正在优化' : '仅重写本页'}
+                  到 Copilot 优化本页
                 </Button>
-                <hr className="divider" />
-                <div className="summary-row">
-                  <span className="summary-label">当前页</span>
-                  <span className="summary-value">
-                    第 {selectedIndex + 1} / {presentation.slides.length} 页 · {selected.layout}
-                  </span>
-                </div>
               </div>
+            ) : tab === 'copilot' ? (
+              <CopilotPanel
+                service={service}
+                presentation={presentation}
+                slide={selected}
+                seed={copilotSeed}
+                onApply={onApplySlide}
+                disabled={busyFlag}
+              />
+            ) : (
+              <ReviewPanel
+                presentation={presentation}
+                aiIssues={aiIssues}
+                aiLoading={aiLoading}
+                aiError={aiError}
+                onRunAi={runAiReview}
+                onDismissAiError={() => setAiError(null)}
+                onSelectSlide={onSelect}
+                onSendToCopilot={sendIssueToCopilot}
+              />
             )}
           </div>
         </aside>
       </div>
+
+      {undoVisible ? (
+        <div className="undo-bar" role="status">
+          {lastEdit ? <span>已应用 AI 修改（第 {presentation.slides.findIndex((s) => s.id === lastEdit.slideId) + 1} 页）</span> : null}
+          {!lastEdit && lastTheme ? <span>已切换主题为 {THEMES[lastTheme].label[presentation.language]}</span> : null}
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={Undo2}
+            onClick={() => (lastEdit ? onUndoEdit() : onUndoTheme())}
+          >
+            撤销
+          </Button>
+        </div>
+      ) : null}
 
       {previewSlide && previewIndex !== null ? (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="全屏预览" onClick={() => setPreviewIndex(null)}>
@@ -377,6 +517,33 @@ export function EditorPage({
             </div>
           </div>
         </div>
+      ) : null}
+
+      {speakerOpen ? (
+        <SpeakerPanel
+          presentation={presentation}
+          service={service}
+          script={speaker}
+          durationMin={speakerDuration}
+          style={speakerStyle}
+          onDuration={setSpeakerDuration}
+          onStyle={setSpeakerStyle}
+          onScript={onSpeaker}
+          onApplyNotes={() =>
+            speaker &&
+            onApplyNotes(speaker.entries.map((entry) => ({ id: entry.slideId, text: entry.text })))
+          }
+          onClose={() => setSpeakerOpen(false)}
+        />
+      ) : null}
+
+      {presenterOpen ? (
+        <PresenterOverlay
+          presentation={presentation}
+          startIndex={selectedIndex >= 0 ? selectedIndex : 0}
+          script={speaker}
+          onClose={() => setPresenterOpen(false)}
+        />
       ) : null}
     </div>
   );

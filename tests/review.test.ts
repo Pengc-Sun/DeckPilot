@@ -74,3 +74,33 @@ describe('validateAiIssues', () => {
     expect(validateAiIssues(many, SAMPLE_ZH_6).issues.length).toBeLessThanOrEqual(20);
   });
 });
+
+describe('computeReviewScore', () => {
+  it('starts at 100 and subtracts deterministic penalties', async () => {
+    const { computeReviewScore } = await import('../src/schemas/review');
+    const clean = computeReviewScore([]);
+    expect(clean.score).toBe(100);
+    expect(clean.dimensions.every((dimension) => dimension.score === 100)).toBe(true);
+
+    const scored = computeReviewScore([
+      { id: 'a', severity: 'high', slideId: 's2', field: 'bullets', message: '正文 6 条', source: 'local' },
+      { id: 'b', severity: 'low', slideId: null, field: 'notes', message: '缺少演讲备注', source: 'local' },
+    ]);
+    expect(scored.score).toBe(89);
+    expect(scored.dimensions.find((dimension) => dimension.id === 'content')?.score).toBe(90);
+    expect(scored.dimensions.find((dimension) => dimension.id === 'completeness')?.score).toBe(99);
+  });
+
+  it('never goes below zero', async () => {
+    const { computeReviewScore } = await import('../src/schemas/review');
+    const issues = Array.from({ length: 30 }, (_, index) => ({
+      id: `x${index}`,
+      severity: 'high' as const,
+      slideId: null,
+      field: 'deck' as const,
+      message: '问题',
+      source: 'local' as const,
+    }));
+    expect(computeReviewScore(issues).score).toBe(0);
+  });
+});

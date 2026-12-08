@@ -3,6 +3,8 @@ import { validateCreateRequest, type CreateRequest } from '../schemas/presentati
 import type { AnnaClient } from '../runtime/anna';
 import { errorMessage } from '../services/errors';
 import type { PresentationService } from '../services/types';
+import type { ProjectStore } from '../workspace/store';
+import type { SpeakerScript } from '../schemas/speaker';
 import { initialState, reducer, selectedSlide, type DeckState } from './deck';
 
 const DRAFT_KEY = 'deckpilot:draft';
@@ -17,11 +19,13 @@ interface Draft {
   presentation: DeckState['presentation'];
   step: DeckState['step'];
   selectedSlideId: string | null;
+  speaker?: SpeakerScript | null;
+  projectId?: string | null;
 }
 
-export function useDeckPilot(service: PresentationService, client: AnnaClient | null) {
+export function useDeckPilot(service: PresentationService, client: AnnaClient | null, store: ProjectStore) {
   const [state, dispatch] = useReducer(reducer, initialState);
-  const [saveState, setSaveState] = useState<SaveState>(client ? 'idle' : 'off');
+  const [saveState, setSaveState] = useState<SaveState>('idle');
   const restored = useRef(false);
 
   useEffect(() => {
@@ -35,6 +39,8 @@ export function useDeckPilot(service: PresentationService, client: AnnaClient | 
         if (draft.presentation) {
           dispatch({ type: 'slidesReady', presentation: draft.presentation, warnings: [] });
           if (draft.selectedSlideId) dispatch({ type: 'selectSlide', id: draft.selectedSlideId });
+          if (draft.speaker) dispatch({ type: 'setSpeaker', speaker: draft.speaker });
+          if (draft.projectId) dispatch({ type: 'setProjectId', projectId: draft.projectId });
         }
         setSaveState('saved');
       } catch {
@@ -50,22 +56,37 @@ export function useDeckPilot(service: PresentationService, client: AnnaClient | 
       presentation: state.presentation,
       step: state.step,
       selectedSlideId: state.selectedSlideId,
+      speaker: state.speaker,
+      projectId: state.projectId,
     }),
-    [state.request, state.outline, state.presentation, state.step, state.selectedSlideId],
+    [state.request, state.outline, state.presentation, state.step, state.selectedSlideId, state.speaker, state.projectId],
   );
 
   useEffect(() => {
-    if (!client || !restored.current) return;
-    if (!persistable.presentation && persistable.outline.length === 0) return;
+    if (!persistable.presentation) return;
     setSaveState('saving');
     const timer = setTimeout(() => {
-      void client.storageSet(DRAFT_KEY, persistable).then(
-        () => setSaveState('saved'),
-        () => setSaveState('error'),
-      );
+      const projectId =
+        persistable.projectId ?? `p-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const saves: Promise<unknown>[] = [
+        store.save({
+          id: projectId,
+          presentation: persistable.presentation!,
+          request: persistable.request,
+          outline: persistable.outline,
+          speaker: persistable.speaker ?? null,
+        }),
+      ];
+      if (client && restored.current) saves.push(client.storageSet(DRAFT_KEY, { ...persistable, projectId }));
+      void Promise.all(saves)
+        .then(() => {
+          if (!persistable.projectId) dispatch({ type: 'setProjectId', projectId });
+          setSaveState('saved');
+        })
+        .catch(() => setSaveState('error'));
     }, DRAFT_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [client, persistable]);
+  }, [client, persistable, store]);
 
   const submitCreate = useCallback(
     async (input: unknown) => {

@@ -161,3 +161,53 @@ export function validateAiIssues(
 
   return { issues, dropped };
 }
+
+export type ReviewDimensionId = 'structure' | 'content' | 'language' | 'completeness';
+
+export interface ReviewScore {
+  score: number;
+  dimensions: { id: ReviewDimensionId; label: string; score: number }[];
+}
+
+const PENALTY: Record<ReviewSeverity, number> = { high: 10, medium: 5, low: 1 };
+
+/**
+ * Deterministic score: every issue subtracts a fixed penalty from the total and
+ * from one dimension. No randomness, no hidden model judgement.
+ */
+export function computeReviewScore(issues: ReviewIssue[]): ReviewScore {
+  const dimensions: Record<ReviewDimensionId, number> = {
+    structure: 100,
+    content: 100,
+    language: 100,
+    completeness: 100,
+  };
+  let total = 100;
+
+  for (const issue of issues) {
+    const penalty = PENALTY[issue.severity];
+    total -= penalty;
+    const bucket: ReviewDimensionId =
+      issue.field === 'layout'
+        ? 'structure'
+        : issue.field === 'notes'
+          ? 'completeness'
+          : issue.message.includes('中文') || issue.message.includes('英文')
+            ? 'language'
+            : issue.message.includes('重复')
+              ? 'structure'
+              : 'content';
+    dimensions[bucket] -= penalty;
+  }
+
+  const clamp = (value: number) => Math.max(0, Math.min(100, value));
+  return {
+    score: clamp(total),
+    dimensions: [
+      { id: 'structure', label: '结构', score: clamp(dimensions.structure) },
+      { id: 'content', label: '内容', score: clamp(dimensions.content) },
+      { id: 'language', label: '语言', score: clamp(dimensions.language) },
+      { id: 'completeness', label: '完整度', score: clamp(dimensions.completeness) },
+    ],
+  };
+}

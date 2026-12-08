@@ -2,25 +2,31 @@ import { useState } from 'react';
 import {
   ArrowRight,
   Briefcase,
+  Copy,
+  FolderOpen,
   GraduationCap,
   LineChart,
   Minus,
+  Pencil,
   Plus,
   Rocket,
+  Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
 } from 'lucide-react';
 import {
   MAX_SLIDES,
   MIN_SLIDES,
-  THEMES as THEME_IDS,
   type CreateRequest,
   type Language,
   type Theme,
 } from '../schemas/presentation';
-import { THEMES } from '../templates/themes';
 import { Logo } from '../components/Logo';
-import { Badge, Banner, Button, Card, Segmented } from '../components/ui';
+import { THEMES } from '../templates/themes';
+import type { ProjectSummary } from '../workspace/store';
+import { ThemeSelector } from '../components/ThemeSelector';
+import { Badge, Banner, Button, Card, EmptyState, IconButton, Segmented } from '../components/ui';
 
 const QUICK_TOPICS: {
   label: string;
@@ -59,17 +65,38 @@ export function CreatePage({
   error,
   onSubmit,
   onDismissError,
+  projects,
+  onOpenProject,
+  onRenameProject,
+  onDuplicateProject,
+  onDeleteProject,
 }: {
   busy: boolean;
   error: string | null;
   onSubmit: (input: unknown) => void;
   onDismissError?: () => void;
+  projects: ProjectSummary[];
+  onOpenProject: (id: string) => void;
+  onRenameProject: (id: string, title: string) => void;
+  onDuplicateProject: (id: string) => void;
+  onDeleteProject: (id: string) => void;
 }) {
   const [topic, setTopic] = useState('');
   const [slideCount, setSlideCount] = useState(6);
   const [language, setLanguage] = useState<Language>('zh-CN');
   const [audience, setAudience] = useState('');
   const [theme, setTheme] = useState<Theme>('business');
+  const [query, setQuery] = useState('');
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+
+  const visibleProjects = projects.filter((project) =>
+    project.title.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+
+  const formatTime = (value: number) =>
+    new Date(value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 
   const setCount = (next: number) => {
     const clamped = Math.min(MAX_SLIDES, Math.max(MIN_SLIDES, next));
@@ -163,7 +190,7 @@ export function CreatePage({
               </div>
             ) : null}
 
-            <Card className="config-card" padded={false}>
+            <Card className="config-card config-card-3" padded={false}>
               <label className="field">
                 <span>页数</span>
                 <div className="slide-count">
@@ -223,33 +250,18 @@ export function CreatePage({
                   disabled={busy}
                 />
               </label>
+            </Card>
 
+            <Card className="config-theme-card" padded={false}>
               <div className="field">
-                <span>风格</span>
-                <div className="theme-choices">
-                  {THEME_IDS.map((id) => {
-                    const spec = THEMES[id];
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        className={theme === id ? 'theme-choice active' : 'theme-choice'}
-                        disabled={busy}
-                        aria-pressed={theme === id}
-                        onClick={() => setTheme(id)}
-                      >
-                        <span
-                          className="theme-swatch"
-                          style={{ background: spec.background, borderColor: spec.accent }}
-                        />
-                        <span className="theme-choice-text">
-                          <b>{spec.label[language]}</b>
-                          <small>{id === 'business' ? '深色底 · 高对比' : '浅色底 · 简洁'}</small>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <span>风格主题 · 12 套专业模板</span>
+                <ThemeSelector
+                  value={theme}
+                  language={language}
+                  onChange={setTheme}
+                  disabled={busy}
+                  columns={4}
+                />
               </div>
             </Card>
           </form>
@@ -257,6 +269,115 @@ export function CreatePage({
           <p className="submit-note" style={{ justifyContent: 'center', marginTop: 14 }}>
             Mock 模式可离线试用完整流程；Real 模式使用 Anna 原生 AI 与导出 Executa
           </p>
+        </section>
+
+        <section className="projects-section" aria-label="最近项目">
+          <div className="projects-head">
+            <h2>
+              最近项目 <Badge>{projects.length}</Badge>
+            </h2>
+            <label className="projects-search">
+              <Search size={14} aria-hidden />
+              <input
+                className="input"
+                value={query}
+                placeholder="搜索项目"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+          </div>
+
+          {projects.length === 0 ? (
+            <Card>
+              <EmptyState icon={FolderOpen} title="还没有历史项目">
+                生成并编辑一份演示文稿后会自动保存，可在这里继续编辑或重新导出。
+              </EmptyState>
+            </Card>
+          ) : visibleProjects.length === 0 ? (
+            <Card>
+              <EmptyState icon={Search} title="没有匹配的项目">
+                换个关键词再试，或清空搜索。
+              </EmptyState>
+            </Card>
+          ) : (
+            <div className="project-list">
+              {visibleProjects.map((project) => (
+                <Card key={project.id} className="project-item" padded={false}>
+                  <div className="project-main">
+                    <b title={project.title}>{project.title}</b>
+                    <small>
+                      {project.slideCount} 页 · {THEMES[project.theme].label[project.language]} ·{' '}
+                      {formatTime(project.updatedAt)}
+                    </small>
+                    {project.hasSpeaker ? <Badge tone="brand">含讲稿</Badge> : null}
+                  </div>
+
+                  {renamingId === project.id ? (
+                    <div className="project-rename">
+                      <input
+                        className="input"
+                        value={renameDraft}
+                        autoFocus
+                        onChange={(event) => setRenameDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter') {
+                            onRenameProject(project.id, renameDraft);
+                            setRenamingId(null);
+                          }
+                          if (event.key === 'Escape') setRenamingId(null);
+                        }}
+                      />
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        onClick={() => {
+                          onRenameProject(project.id, renameDraft);
+                          setRenamingId(null);
+                        }}
+                      >
+                        保存
+                      </Button>
+                      <IconButton label="取消重命名" icon={Pencil} onClick={() => setRenamingId(null)} />
+                    </div>
+                  ) : confirmId === project.id ? (
+                    <div className="project-actions">
+                      <span className="project-confirm">删除后不可恢复</span>
+                      <Button
+                        size="sm"
+                        variant="danger"
+                        icon={Trash2}
+                        onClick={() => {
+                          onDeleteProject(project.id);
+                          setConfirmId(null);
+                        }}
+                      >
+                        确认删除
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirmId(null)}>
+                        取消
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="project-actions">
+                      <Button size="sm" variant="primary" icon={FolderOpen} onClick={() => onOpenProject(project.id)}>
+                        继续编辑
+                      </Button>
+                      <IconButton
+                        label="重命名"
+                        icon={Pencil}
+                        onClick={() => {
+                          setRenameDraft(project.title);
+                          setRenamingId(project.id);
+                        }}
+                      />
+                      <IconButton label="复制项目" icon={Copy} onClick={() => onDuplicateProject(project.id)} />
+                      <IconButton label="删除项目" icon={Trash2} tone="danger" onClick={() => setConfirmId(project.id)} />
+                    </div>
+                  )}
+                </Card>
+              ))}
+            </div>
+          )}
         </section>
       </main>
     </div>

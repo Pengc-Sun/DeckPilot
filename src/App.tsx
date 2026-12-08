@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { EXPORT_TOOL } from './config';
 import { connectAnna, type AnnaClient } from './runtime/anna';
 import { createAnnaService } from './services/annaService';
@@ -10,12 +10,71 @@ import { CreatePage } from './pages/CreatePage';
 import { OutlinePage } from './pages/OutlinePage';
 import { EditorPage } from './pages/EditorPage';
 import { Logo } from './components/Logo';
+import { annaBackend, browserBackend, createProjectStore, type ProjectSummary } from './workspace/store';
 import { Card } from './components/ui';
 
 function Deck({ service, client, mode }: { service: PresentationService; client: AnnaClient | null; mode: ServiceMode }) {
-  const { state, dispatch, submitCreate, confirmOutline, regenerate, exportPptx, saveState } = useDeckPilot(service, client);
+  const store = useMemo(
+    () => createProjectStore(client ? annaBackend(client) : browserBackend()),
+    [client],
+  );
+  const { state, dispatch, submitCreate, confirmOutline, exportPptx, saveState } = useDeckPilot(service, client, store);
   const slide = selectedSlide(state);
   const clearError = () => dispatch({ type: 'clearError' });
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
+
+  const refreshProjects = useCallback(async () => {
+    try {
+      setProjects(await store.list());
+    } catch {
+      // A broken index must not block creating a new deck.
+    }
+  }, [store]);
+
+  useEffect(() => {
+    void refreshProjects();
+  }, [refreshProjects, state.step, saveState]);
+
+  const openProject = async (id: string) => {
+    const record = await store.load(id);
+    if (!record) {
+      dispatch({ type: 'fail', message: '项目不存在或已损坏' });
+      return;
+    }
+    dispatch({
+      type: 'loadPresentation',
+      presentation: record.presentation,
+      projectId: record.id,
+      speaker: record.speaker,
+    });
+  };
+
+  const deleteProject = async (id: string) => {
+    try {
+      await store.remove(id);
+      await refreshProjects();
+    } catch {
+      dispatch({ type: 'fail', message: '删除项目失败，请稍后重试' });
+    }
+  };
+
+  const renameProject = async (id: string, title: string) => {
+    try {
+      await store.rename(id, title);
+      await refreshProjects();
+    } catch {
+      dispatch({ type: 'fail', message: '重命名失败，请稍后重试' });
+    }
+  };
+
+  const duplicateProject = async (id: string) => {
+    try {
+      await store.duplicate(id);
+      await refreshProjects();
+    } catch {
+      dispatch({ type: 'fail', message: '复制项目失败，请稍后重试' });
+    }
+  };
 
   return (
     <div className="app">
@@ -32,6 +91,11 @@ function Deck({ service, client, mode }: { service: PresentationService; client:
           error={state.error}
           onSubmit={submitCreate}
           onDismissError={clearError}
+          projects={projects}
+          onOpenProject={openProject}
+          onRenameProject={renameProject}
+          onDuplicateProject={duplicateProject}
+          onDeleteProject={deleteProject}
         />
       ) : null}
 
@@ -54,16 +118,27 @@ function Deck({ service, client, mode }: { service: PresentationService; client:
       {state.step === 'editor' && state.presentation ? (
         <EditorPage
           mode={mode}
+          service={service}
           presentation={state.presentation}
           selected={slide}
           busy={state.busy}
           error={state.error}
           exportResult={state.exportResult}
           saveState={saveState}
+          lastEdit={state.lastEdit}
+          lastTheme={state.lastTheme}
+          speaker={state.speaker}
+          onSpeaker={(next) => dispatch({ type: 'setSpeaker', speaker: next })}
           onSelect={(id) => dispatch({ type: 'selectSlide', id })}
           onUpdateSlide={(id, patch) => dispatch({ type: 'updateSlide', id, patch })}
           onTheme={(theme) => dispatch({ type: 'setTheme', theme })}
-          onRegenerate={regenerate}
+          onUndoTheme={() => dispatch({ type: 'undoTheme' })}
+          onUndoEdit={() => dispatch({ type: 'undoSlideEdit' })}
+          onAddSlide={(next, afterId) => dispatch({ type: 'addSlide', slide: next, afterId })}
+          onRemoveSlide={(id) => dispatch({ type: 'removeSlide', id })}
+          onMoveSlide={(id, direction) => dispatch({ type: 'moveSlide', id, direction })}
+          onApplySlide={(applied) => dispatch({ type: 'applySlideEdit', slide: applied })}
+          onApplyNotes={(notes) => dispatch({ type: 'applyNotes', notes })}
           onExport={exportPptx}
           onBack={() => dispatch({ type: 'backToCreate' })}
           onDismissError={clearError}

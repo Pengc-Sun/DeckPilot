@@ -7,6 +7,7 @@ import type {
 } from '../schemas/presentation';
 import { MAX_SLIDES, MIN_SLIDES } from '../schemas/presentation';
 import type { ExportResult } from '../services/types';
+import type { SpeakerScript } from '../schemas/speaker';
 
 export type Step = 'create' | 'outline' | 'editor';
 export type Busy = null | 'outline' | 'slides' | 'regenerate' | 'export';
@@ -31,6 +32,7 @@ export interface DeckState {
   lastEdit: SlideEdit | null;
   lastTheme: Theme | null;
   projectId: string | null;
+  speaker: SpeakerScript | null;
 }
 
 export const initialState: DeckState = {
@@ -46,6 +48,7 @@ export const initialState: DeckState = {
   lastEdit: null,
   lastTheme: null,
   projectId: null,
+  speaker: null,
 };
 
 export type DeckAction =
@@ -71,7 +74,8 @@ export type DeckAction =
   | { type: 'exportDone'; result: ExportResult }
   | { type: 'applySlideEdit'; slide: Slide }
   | { type: 'undoSlideEdit' }
-  | { type: 'loadPresentation'; presentation: Presentation; projectId?: string }
+  | { type: 'loadPresentation'; presentation: Presentation; projectId?: string; speaker?: SpeakerScript | null }
+  | { type: 'setSpeaker'; speaker: SpeakerScript | null }
   | { type: 'setProjectId'; projectId: string }
   | { type: 'newSession' }
   | { type: 'fail'; message: string }
@@ -153,6 +157,7 @@ export function reducer(state: DeckState, action: DeckAction): DeckState {
         lastEdit: null,
         lastTheme: null,
         projectId: null,
+        speaker: null,
       };
 
     case 'selectSlide':
@@ -297,7 +302,11 @@ export function reducer(state: DeckState, action: DeckAction): DeckState {
         presentation: action.presentation,
         selectedSlideId: action.presentation.slides[0]?.id ?? null,
         projectId: action.projectId ?? null,
+        speaker: action.speaker ?? null,
       };
+
+    case 'setSpeaker':
+      return { ...state, speaker: action.speaker };
 
     case 'setProjectId':
       return { ...state, projectId: action.projectId };
