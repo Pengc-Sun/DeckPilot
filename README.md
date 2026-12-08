@@ -98,16 +98,20 @@ anna-app apps release 0.1.0   # 审核通过后
 | `anna-app validate --strict` | ✓ passed |
 | 官方 CLI `executa dev --describe/--health/--invoke` | 均成功，返回 3 页、60163 字节的 `PK` 文件 |
 | darwin-arm64 归档端到端（解压 → symlink 启动 → 导出） | 通过（`EXECUTA_HOME` 与仅 symlink 两种方式） |
-| linux-x86_64 归档 | 已构建（44 MB，sha256 `78265e90…`），**未在本机运行** |
-| 真实 LLM / 工具调用 | **0 次**，额度消耗 0 |
+| linux-x86_64 归档 | 已构建并上传；**已在云端 Agent 实装**（gate `ready:true`，工具 `available`） |
+| 真实导出（云端 Executa） | 通过：4 页、69,990 字节，刷新后 sha256 一致，原生文本框、无栅格图 |
+| 真实文件上传 | 通过：`upload.inline` 返回签名 URL 并可下载 |
+| 真实 LLM | **失败（平台侧）**：账号默认模型 `xiaomi/mimo-v2.5` 已下架；应用映射为 `AI_UNAVAILABLE` |
+| 额度消耗 | 0（LLM 调用失败未计费；工具不调用模型） |
 
 ## 已知限制
 
-1. 自建 Executa 尚未在云端 Agent（linux-x86_64）实装运行；同一 Agent 上 `ppt-engine` 曾安装失败，风险未消除。
-2. 完整真实链路（`tools.invoke` → `upload.inline` → 下载 URL）与 PPTX 在 PowerPoint 中的人工验收未执行。
-3. App 342 未发布、未送审，其他用户访问未验证。
+1. 真实 LLM 生成未验证：账号默认模型 `xiaomi/mimo-v2.5` 已从 OpenRouter 下架，`llm.complete` 返回 `APP_PROVIDER_ERROR`。切换账号可用模型后即可重测。
+2. 真实 UI 点击全流程未自动化：宿主窗口是跨域 iframe，当前浏览器工具无法操作其内部节点；已用同一宿主 RPC 覆盖 `tools.invoke` / `upload.inline`，React 交互层仍需人工点一次。
+3. App 342 尚未提交审核、未发布，其他用户访问未验证。
 4. 市场 Tool 复用未达成（需求阻塞，详见 docs/tool-registry.md）。
-5. 额度余额与单次调用成本未查询。
+5. 额度余额与单次调用成本未查询；已发生的真实调用未观察到计费。
+6. 真实调用中发现并已修复 `upload.inline` 参数契约问题（详见 docs/test-report.md T12）。
 
 ## 安全
 

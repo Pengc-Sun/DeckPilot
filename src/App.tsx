@@ -17,7 +17,7 @@ function Deck({ service, client, mode }: { service: PresentationService; client:
   return (
     <div className="app">
       <div className={mode === 'mock' ? 'mode-badge mock' : 'mode-badge real'}>
-        {mode === 'mock' ? 'Mock 模式（未调用 Anna AI 与市场工具）' : 'Real 模式（Anna 原生 AI）'}
+        {mode === 'mock' ? 'Mock 模式（未调用 Anna AI 与平台工具）' : 'Real 模式（Anna 原生 AI）'}
       </div>
 
       {state.step === 'create' ? (
@@ -72,7 +72,22 @@ export function App() {
 
   const service = useMemo<PresentationService | null>(() => {
     if (mode === 'mock') return createMockService(client);
-    if (mode === 'real' && client) return createAnnaService(client, { exportTool: EXPORT_TOOL });
+    if (mode === 'real' && client)
+      return createAnnaService(client, {
+        exportTool: EXPORT_TOOL,
+        onModelCall: (purpose, reply) => {
+          console.info(
+            '[deckpilot] llm',
+            purpose,
+            JSON.stringify({
+              model: reply.model,
+              quotaConsumed: reply.quotaConsumed,
+              usage: reply.usage,
+              stopReason: reply.stopReason,
+            }),
+          );
+        },
+      });
     return null;
   }, [mode, client]);
 

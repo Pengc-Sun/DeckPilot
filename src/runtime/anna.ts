@@ -24,7 +24,7 @@ export interface AnnaClient {
   llmComplete(args: { messages: unknown[]; maxTokens?: number }): Promise<LlmReply>;
   toolsList(): Promise<ToolInfo[]>;
   toolsInvoke(args: { tool_id: string; method?: string; args: Record<string, unknown>; timeoutMs?: number }): Promise<unknown>;
-  uploadInline(args: { bytes_b64: string; mime: string; purpose: string; filename?: string }): Promise<{ file_ref: string; url: string }>;
+  uploadInline(args: { bytes_b64: string; mime: string; filename?: string }): Promise<{ file_ref: string; url: string }>;
   storageGet(key: string): Promise<unknown>;
   storageSet(key: string, value: unknown): Promise<void>;
   setTitle(title: string): Promise<void>;
@@ -95,6 +95,26 @@ function toLlmReply(raw: unknown): LlmReply {
   };
 }
 
+export interface UploadInlineArgs {
+  bytes_b64: string;
+  mime: string;
+  filename?: string;
+}
+
+/**
+ * Host-level `upload.inline` payload. The host expects snake_case field names and
+ * only whitelists `user_artifact` for app-produced files — both verified against
+ * the live dispatcher (`UPLOAD_PURPOSE_REJECTED` for `export`).
+ */
+export function uploadInlinePayload(args: UploadInlineArgs) {
+  return {
+    filename: args.filename ?? 'deckpilot.pptx',
+    mime_type: args.mime,
+    content_b64: args.bytes_b64,
+    purpose: 'user_artifact',
+  };
+}
+
 export async function connectAnna(): Promise<AnnaClient | null> {
   let mod: { AnnaAppRuntime?: { connect: () => Promise<Record<string, unknown>> } };
   try {
@@ -139,7 +159,9 @@ export async function connectAnna(): Promise<AnnaClient | null> {
     async uploadInline(args) {
       const upload = ns('upload');
       if (!upload?.inline) throw new AppError('EXPORT_FAILED', '当前宿主不支持 upload.inline');
-      return unwrap(await upload.inline(args)) as { file_ref: string; url: string };
+      // Host-level contract is {filename, mime_type, content_b64, purpose}; only
+      // `user_artifact` is whitelisted for app-produced files (docs/tools/executa-host-upload).
+      return unwrap(await upload.inline(uploadInlinePayload(args))) as { file_ref: string; url: string };
     },
 
     async storageGet(key) {

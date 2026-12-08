@@ -27,7 +27,6 @@ export async function deliverBytes(
       const uploaded = await client.uploadInline({
         bytes_b64: toBase64(bytes),
         mime: PPTX_MIME,
-        purpose: 'export',
         filename: fileName,
       });
       if (uploaded?.url) return uploaded.url;

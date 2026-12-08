@@ -133,9 +133,9 @@ DRAFT ──submit-review──▶ PENDING_REVIEW ──admin approve──▶ A
 
 | 需求 | 平台机制 | 状态 |
 |---|---|---|
-| 大纲 / 正文 / 单页 AI | `anna.llm.complete` | 文档已核对，**待真实调用** |
-| PPTX 导出 | `anna.tools.invoke` 调用自建 `deckpilot-export` Executa | **市场 Tool 无可绑定项**（逐项证据见 docs/tool-registry.md）；自建 Executa 已本地端到端验证，**云端 Agent 安装/调用待实测** |
-| 文件下载 | 工具返回 base64 → `upload.inline` 换取 URL | SDK 文档已核对，**待实测** |
+| 大纲 / 正文 / 单页 AI | `anna.llm.complete` | **真实调用失败（平台侧）**：账号默认模型 `xiaomi/mimo-v2.5` 已在 OpenRouter 下架，返回 `APP_PROVIDER_ERROR / -32003`；待切换可用默认模型后重测 |
+| PPTX 导出 | `anna.tools.invoke` 调用自建 `deckpilot-export` Executa | **已验证**：云端 Agent gate `ready:true`、工具 `available`，真实导出 4 页 69990 字节 |
+| 文件下载 | 工具返回 base64 → `anna.upload.inline` → 签名 URL | **已验证**：`purpose` 必须为 `user_artifact`；成功拿到签名 URL 并下载校验 sha256 |
 | 草稿持久化 | `anna.storage.set/get`（自身 app scope，无需声明；窗口 runtime_state 256 KB） | 文档已核对，待实测 |
 | 窗口标题/尺寸 | `anna.window.set_title` / `resize` | 文档已核对 |
 
@@ -151,10 +151,10 @@ DRAFT ──submit-review──▶ PENDING_REVIEW ──admin approve──▶ A
 
 仍待授权后实测：
 
-1. 自建 Executa 在云端 Agent（linux-x86_64）上的**实际安装与运行**；同 Agent 上 `ppt-engine` 曾安装失败，风险未消除。
-2. `anna.tools.invoke` 真实调用 → `upload.inline` 拿到可下载 URL 的完整链路。
-3. 导出 PPTX 在 PowerPoint 中的可编辑性人工验收（本地已断言原生文本、无栅格图）。
-4. 额度余额、单次 LLM/Tool 成本；真实模式两项 AI 调用。
+1. 真实 LLM 生成：账号默认模型已下架，需先在账号设置中切换可用模型，再重测一次（≤50 额度已授权）。
+2. 真实 UI 点击全流程：宿主窗口是跨域 iframe，当前浏览器工具无法读取/点击内部节点；已用同一宿主 RPC 覆盖 `tools.invoke` / `upload.inline`，React 交互层仍需人工点一次。
+3. 导出 PPTX 在 PowerPoint 中的可编辑性人工验收（本地与真实文件均已断言原生文本、无栅格图）。
+4. 额度余额、单次 LLM/Tool 成本。
 5. `apps submit-review` 服务端是否强制 required Executa；审核时效与其他用户访问。
 
 ## 7. 自建导出 Executa 与 App 配置（本地实测证据）
@@ -176,7 +176,27 @@ DRAFT ──submit-review──▶ PENDING_REVIEW ──admin approve──▶ A
 
 Node 二进制来源：`https://nodejs.org/dist/v24.19.0/`，`SHASUMS256.txt` 校验一致（darwin `8294b7aa…381d`，linux `14b342e7…9647`）。归档结构见 `executas/deckpilot-export/README.md`。
 
-## 8. 官方依据
+## 8. 真实平台链路实测（staging，2026-12-08 15:57–16:07）
+
+| 步骤 | 命令 / 接口 | 结果 |
+|---|---|---|
+| Executa 发布 | `anna-app executa publish` | tool_id `tool-penn-deckpilot-export-xaamjkef`（executa_id 431），v0.1.0 frozen（executa_version 610），visibility `app_bundled`；两个平台归档上传成功 |
+| 二进制落库 | `GET /api/v1/executas/hub/431` | `binary_urls` 含 darwin-arm64 / linux-x86_64 的 CDN URL、sha256、size、`entrypoint: bin/deckpilot-export` |
+| App 绑定 | `anna-app apps push`（rev 1 → rev 3） | `bundled:deckpilot-export → tool-penn-…`；写入 `.anna/executas.lock.json` 与 `bundle/anna-tool-ids.js`；bundle 4 个文件 staged |
+| 切版 | `anna-app apps cut 0.1.0` | version_id 948，冻结 executa_version 610 |
+| 安装 | 控制台「安装 v0.1.0」 | 出现「Deploying bundled tools to your agent…」，随后 App 窗口正常打开 |
+| 部署门控 | `GET /api/v1/anna-apps/runtime/windows?include_gate=1` | `gate.ready=true`、`agent_state=online`、`tools["tool-penn-deckpilot-export-xaamjkef"]="available"` → 云端 linux-x86_64 **安装成功** |
+| 真实导出 | 窗口 RPC `tools.invoke build_pptx` | `success:true`，4 页，69990 字节；下载后 sha256 `0fefca22…cabe`，4 个 slide + 4 个 notesSlide，`<p:pic>`=0 |
+| 真实上传 | 窗口 RPC `upload.inline` | 正确契约 `{filename, mime_type, content_b64, purpose:'user_artifact'}`；返回签名 R2 URL，下载字节一致 |
+| 真实 LLM | 窗口 RPC `llm.complete` | **失败**：`APP_PROVIDER_ERROR / -32003`，账号默认模型 `xiaomi/mimo-v2.5` 已从 OpenRouter 下架；`quotaConsumed=null` |
+
+### 由真实调用发现并修复的问题
+
+1. `upload.inline` 参数：官方 Host API 文档表格写 `{bytes_b64, mime, purpose}`，但线上 dispatcher 与 SDK 0.33.0 注释一致要求 `{filename, mime_type, content_b64, purpose}`。已按线上契约修正 `src/runtime/anna.ts`，并加 `tests/uploadPayload.test.ts` 防回归。
+2. `purpose` 白名单只有 `image_input` / `image_reference` / `user_artifact`（`docs/tools/executa-host-upload.md:188`），`export` / `artifact` 等均被拒；交付文件改用 `user_artifact`。
+3. Hub 字段 `supports_protocol` 为 `false`（未在 executa.json 声明），不影响实际调用：协议握手与 `invoke` 均正常。
+
+## 9. 官方依据
 
 - Quickstart：https://github.com/Anna-Partners/anna-developer-docs/blob/main/docs/apps/app-quickstart.md
 - Manifest：https://github.com/Anna-Partners/anna-developer-docs/blob/main/docs/apps/app-manifest.md

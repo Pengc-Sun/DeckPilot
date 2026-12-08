@@ -71,10 +71,11 @@ Hub 中 `visibility: public` 且 `distribution_type: binary` 的 tool 共 10 个
 
 选择 `binary_artifacts` 的依据（`docs/tools/executa-binary.md`）：私有仓库/CI 无公开 URL 时用本地归档直传，`anna-app executa publish` 会在冻结版本前上传，`apps cut` 会自动上传；`local` 分发不会在用户 Agent 上自动安装，无法支撑已发布应用的 required Executa；`npm`/`uv`/`pipx`/`homebrew` 需要公共 registry 发布。
 
-## 6. 仍未验证（不得当作已完成）
+## 6. 后续实测结果（2026-12-08 16:00 更新）
 
-1. 自建 Executa 在云端 Agent（linux-x86_64）上的**实际安装与运行**——本地只验证了归档结构与 darwin-arm64 启动器；`ppt-engine` 在同一 Agent 上安装失败（`Executable … not found in PATH or known runtime dirs`），说明安装链路本身存在风险。
-2. `tools.invoke` 返回 base64 PPTX 后，`upload.inline` 是否给出可下载 URL，以及宿主对 ~4 MiB 结果上限的实际行为。
-3. 导出 PPTX 在 PowerPoint / 兼容软件中的可编辑性实测（本地已用 jszip 断言为原生 `<a:t>` 文本、无 `<p:pic>` 栅格化）。
-4. 额度余额与单次调用成本。
-5. `apps submit-review` 是否在服务端强制「至少一个 required Executa」。
+1. ✅ 自建 Executa 在云端 Agent（linux-x86_64）**安装成功**：宿主 gate 返回 `ready:true`、`tools["tool-penn-deckpilot-export-xaamjkef"]="available"`、`agent_state=online`；真实导出 4 页 69990 字节，原生文本框、无栅格图（详见 test-report.md T07/T08/T14）。
+2. ✅ `tools.invoke` → `upload.inline` 全链路打通并拿到签名 URL；真实调用中发现 `upload.inline` 的真实参数契约与文档表格不一致，已按线上契约修复应用代码。
+3. ⚠️ PPTX 可编辑性：本地与真实文件均已断言为原生 `<a:t>` 文本、`<p:pic>` 为 0；尚待在 PowerPoint 中人工打开确认。
+4. ⛔ 真实 LLM 仍不可用：账号默认模型 `xiaomi/mimo-v2.5` 已在 OpenRouter 下架（`APP_PROVIDER_ERROR / -32003`），需切换账号默认模型后重测。
+5. ⛔ `apps submit-review` 服务端是否强制 required Executa、审核时效、其他用户访问——未执行（尚未送审）。
+6. ⛔ 额度余额与单次调用成本——未查询；已发生的真实调用未观察到计费。
